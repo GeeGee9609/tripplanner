@@ -83,6 +83,12 @@ h1 small.kk{background:#fee500;color:#191600}
 .pin-card.off{opacity:.7;border-style:dashed}
 .offb{min-height:30px;padding:2px 10px;font-size:12px;margin-left:6px;border-radius:99px}
 .offh{font-size:14px;margin:16px 0 8px;color:var(--mut)}
+.daytabs{margin:0 0 12px}.daytabs .chip small{opacity:.7;margin-left:2px}.chip.add{background:none;border:1px dashed var(--line)}
+.dayh{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg2);border-radius:10px;padding:8px 10px;margin:14px 0 8px}
+.dayh:first-child{margin-top:0}.dayh b{font-size:15px;color:var(--acc)}.dayh span{font-size:12px;color:var(--mut)}
+.dayh label{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:4px;flex:none}.dayh input{width:auto;padding:4px 6px}
+.pf.four{grid-template-columns:repeat(4,minmax(0,1fr))}.pf select{padding:7px 4px}
+.empty.small{padding:12px;font-size:13px}
 .bulk{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-2px 0 12px;font-size:13px;color:var(--mut)}
 .bulk span{margin-right:2px}
 #pins .pin-card+.pin-card{margin-top:8px}
@@ -114,6 +120,7 @@ h1 small.kk{background:#fee500;color:#191600}
 <section>
   <h2>동선 <span><button id="fit" type="button">전체 보기</button></span></h2>
   <div class="bulk" id="bulk"><span>모든 구간 이동 방법</span><button type="button" class="chip" data-bm="transit">대중교통</button><button type="button" class="chip" data-bm="walk">도보</button><button type="button" class="chip" data-bm="car">자차·렌트</button><button type="button" class="chip" data-bm="auto">자동</button></div>
+  <div class="chips daytabs" id="days"></div>
   <div id="pins"></div>
 </section>
 <style>
@@ -233,12 +240,12 @@ let SKEY=plan?KEY+':'+plan:KEY;
 const rid=(n=12)=>{const c='abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',a=crypto.getRandomValues(new Uint8Array(n));return Array.from(a,x=>c[x%c.length]).join('')};
 
 const DEF={types:[{name:'식당',color:'#e63946'},{name:'관광',color:'#1d6fe0'},{name:'숙소',color:'#2a9d5c'},{name:'카페',color:'#e8a400'}],
- pins:[],extras:[],modes:{},ovr:{},cache:{},nid:1,view:[37.5665,126.978,12],
+ pins:[],extras:[],modes:{},ovr:{},days:{n:1,starts:{}},cache:{},nid:1,view:[37.5665,126.978,12],
  set:{start:'09:00',def:'transit',people:1,fare:1500,fuel:1700,eff:12,rent:60000,days:1}};
 let S;
 try{S=JSON.parse(localStorage.getItem(SKEY))}catch(e){}
 if(!S||!S.pins)S=structuredClone(DEF);
-S.set={...DEF.set,...S.set};S.cache=S.cache||{};S.modes=S.modes||{};S.extras=S.extras||[];S.ovr=S.ovr||{};
+S.set={...DEF.set,...S.set};S.cache=S.cache||{};S.modes=S.modes||{};S.extras=S.extras||[];S.ovr=S.ovr||{};S.days=S.days||{n:1,starts:{}};S.days.starts=S.days.starts||{};
 const norm=()=>{S.pins.forEach((p,i)=>{p.id=String(p.id);if(p.ord==null)p.ord=i});S.extras.forEach(x=>x.id=String(x.id))};norm();
 const byOrd=(a,b)=>(a.ord-b.ord)||(a.id<b.id?-1:1);
 const save=()=>{try{localStorage.setItem(SKEY,JSON.stringify(S))}catch(e){}};
@@ -370,7 +377,7 @@ $('#palette').addEventListener('pointerdown',e=>{
 
 function addPin(t,ll,name,url){
  const n=S.pins.filter(p=>p.type===t).length+1;
- const p={id:rid(10),ord:Date.now(),type:t,name:name||`${S.types[t].name} ${n}`,lat:+ll.lat.toFixed(6),lng:+ll.lng.toFixed(6),cost:0,stay:60};
+ const p={id:rid(10),ord:Date.now(),day:curDay||dayN(),type:t,name:name||`${S.types[t].name} ${n}`,lat:+ll.lat.toFixed(6),lng:+ll.lng.toFixed(6),cost:0,stay:60};
  if(url)p.url=url;
  S.pins.push(p);sel=p.id;renderAll();put('pin',p.id,p);
  setTimeout(()=>{const el=document.querySelector(`[data-card="${p.id}"]`);if(el)el.scrollIntoView({block:'center',behavior:'smooth'})},50);
@@ -391,9 +398,9 @@ let busy=false;
 async function fetchRoutes(){
  if(busy)return;busy=true;
  try{
-  const RR=route();
-  for(let i=0;i<RR.length-1;i++){
-   const a=RR[i],b=RR[i+1],k=rk(a,b);
+  const PP=pairs();
+  for(let i=0;i<PP.length;i++){
+   const [a,b]=PP[i],k=rk(a,b);
    if(S.cache[k]||failed.has(k))continue;
    try{
     const res=await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=simplified&geometries=geojson`);
@@ -404,10 +411,17 @@ async function fetchRoutes(){
    await new Promise(r=>setTimeout(r,350));
   }
  }finally{busy=false}
- const R2=route();if(R2.some((p,i)=>i<R2.length-1&&!S.cache[rk(p,R2[i+1])]&&!failed.has(rk(p,R2[i+1]))))fetchRoutes();
+ if(pairs().some(([a,b])=>!S.cache[rk(a,b)]&&!failed.has(rk(a,b))))fetchRoutes();
 }
 const MODES={transit:{n:'대중교통',s:'대중',kk:'traffic',gg:'transit'},walk:{n:'도보',s:'도보',kk:'walk',gg:'walking'},car:{n:'자차·렌트',s:'자차',kk:'car',gg:'driving'}};
-const route=()=>S.pins.filter(p=>!p.off);
+let curDay=0;
+const dayOf=p=>Math.max(1,+p.day||1);
+const dayN=()=>Math.max(1,+S.days.n||1,...S.pins.map(dayOf));
+const dayStart=d=>S.days.starts[d]||S.set.start;
+const route=d=>S.pins.filter(p=>!p.off&&(d==null||dayOf(p)===d));
+const pairs=()=>{const r=[];for(let d=1;d<=dayN();d++){const R=route(d);for(let i=0;i<R.length-1;i++)r.push([R[i],R[i+1]])}return r};
+const multi=()=>dayN()>1;
+const lab=(d,i)=>multi()?`${d}-${i+1}`:String(i+1);
 function leg(a,b){
  const k=rk(a,b),r=S.cache[k],h=hav(a,b),key=mk(a,b),st=S.set;
  const km=r?r.km:h*1.35;
@@ -423,80 +437,110 @@ function leg(a,b){
  return {key,mode,km:mode==='walk'?Math.min(km,h*1.4):km,o,min:use.min,cost:use.cost,fix:!!use.fix,ov:S.ovr[key+':'+mode]||{},pending:!r&&!failed.has(k),geo:r&&r.geo};
 }
 function compute(){
- const R=route(),ppl=Math.max(1,S.set.people),start=toMin(S.set.start);
- let t=start,stay=0,cost=0,fare=0,fuel=0;const mv={transit:0,walk:0,car:0};
- const stops=[],legs=[];
- R.forEach((p,i)=>{
-  const arr=t;t+=+p.stay||0;stay+=+p.stay||0;cost+=+p.cost||0;
-  stops.push({p,arr,dep:t});
-  if(i<R.length-1){const l=leg(p,R[i+1]);legs.push(l);t+=l.min;mv[l.mode]+=l.min;if(l.mode==='car')fuel+=l.cost;else fare+=l.cost}
- });
+ const ppl=Math.max(1,S.set.people),days=[];
+ let stay=0,cost=0,fare=0,fuel=0;const mv={transit:0,walk:0,car:0};const R=[],stops=[],legs=[];
+ for(let d=1;d<=dayN();d++){
+  const DR=route(d),start=toMin(dayStart(d));let t=start;
+  const D={d,R:DR,stops:[],legs:[],start,stay:0,move:0,cost:0,trans:0};
+  DR.forEach((p,i)=>{
+   const arr=t;t+=+p.stay||0;D.stay+=+p.stay||0;D.cost+=+p.cost||0;
+   D.stops.push({p,arr,dep:t,d,i});
+   if(i<DR.length-1){const l=leg(p,DR[i+1]);D.legs.push(l);t+=l.min;D.move+=l.min;mv[l.mode]+=l.min;D.trans+=l.cost;if(l.mode==='car')fuel+=l.cost;else fare+=l.cost}
+  });
+  D.end=t;days.push(D);stay+=D.stay;cost+=D.cost;R.push(...DR);stops.push(...D.stops);legs.push(...D.legs);
+ }
  const anyCar=legs.some(l=>l.mode==='car');
  const rent=anyCar?S.set.rent*S.set.days:0;
  const extras=S.extras.filter(x=>+x.amt).map(x=>({name:x.name||'추가 비용',pp:x.pp,amt:+x.amt,v:(+x.amt)*(x.pp?ppl:1)}));
  const exSum=extras.reduce((s,x)=>s+x.v,0);
  const byType=S.types.map((ty,k)=>({t:ty,v:R.filter(p=>p.type===k).reduce((s,p)=>s+(+p.cost||0),0)}));
  const move=mv.transit+mv.walk+mv.car,total=stay+move,money=cost+fare+fuel+rent+exSum;
- return {R,stops,legs,ppl,start,end:start+total,stay,mv,move,total,cost,fare,fuel,rent,anyCar,extras,exSum,byType,money,off:S.pins.filter(p=>p.off)};
+ return {days,R,stops,legs,ppl,stay,mv,move,total,cost,fare,fuel,rent,anyCar,extras,exSum,byType,money,off:S.pins.filter(p=>p.off)};
 }
 
 /* ================= render ================= */
 let sel=null;
 function renderMap(){
  M.clear();
- const R=route();
+ const vis=p=>!curDay||dayOf(p)===curDay;
  S.pins.forEach(p=>{
-  const i=R.indexOf(p);
-  M.pin(p,p.off?'–':String(i+1),p.off?'#9aa4af':typeOf(p).color,p.id===sel,
+  if(!vis(p))return;
+  const d=dayOf(p),i=route(d).indexOf(p);
+  M.pin(p,p.off?'–':lab(d,i),p.off?'#9aa4af':typeOf(p).color,p.id===sel,
    (lat,lng)=>{p.lat=+lat.toFixed(6);p.lng=+lng.toFixed(6);renderAll();put('pin',p.id,p)},
    ()=>{sel=p.id;renderAll(false);const el=document.querySelector(`[data-card="${p.id}"]`);if(el)el.scrollIntoView({block:'center',behavior:'smooth'})});
  });
- for(let i=0;i<R.length-1;i++){
-  const a=R[i],b=R[i+1],l=leg(a,b);
+ pairs().forEach(([a,b])=>{
+  if(!vis(a))return;
+  const l=leg(a,b);
   const pts=l.mode==='car'&&l.geo?l.geo:[[a.lat,a.lng],[b.lat,b.lng]];
   M.line(pts,l.mode);
   const mid=pts.length>2?pts[Math.floor(pts.length/2)]:[(a.lat+b.lat)/2,(a.lng+b.lng)/2];
   M.label(mid[0],mid[1],`${MODES[l.mode].s} ${hm(l.min)}`);
- }
+ });
 }
+function renderDays(){
+ const n=dayN();
+ $('#days').innerHTML=`<button type="button" class="chip${curDay===0?' on':''}" data-day="0">전체</button>`+
+  Array.from({length:n},(_,k)=>`<button type="button" class="chip${curDay===k+1?' on':''}" data-day="${k+1}">${k+1}일차 <small>${route(k+1).length}</small></button>`).join('')+
+  `<button type="button" class="chip add" data-day="add">+ 일차</button>`+
+  (n>1&&!S.pins.some(p=>dayOf(p)===n)?`<button type="button" class="chip add" data-day="rm">− ${n}일차 삭제</button>`:'');
+}
+$('#days').addEventListener('click',e=>{
+ const b=e.target.closest('[data-day]');if(!b)return;const v=b.dataset.day;
+ if(v==='add'){S.days.n=dayN()+1;curDay=S.days.n;put('meta','days',S.days);toast(`${curDay}일차를 만들었어요. 이제 꽂는 깃발은 ${curDay}일차로 들어가요`)}
+ else if(v==='rm'){S.days.n=dayN()-1;delete S.days.starts[S.days.n+1];if(curDay>S.days.n)curDay=S.days.n;put('meta','days',S.days)}
+ else curDay=+v;
+ renderAll(false);
+ if(curDay){const R=S.pins.filter(p=>dayOf(p)===curDay);if(R.length)M.fit(R.map(p=>[p.lat,p.lng]))}
+});
 const toMin=s=>{const [h,m]=String(s||'09:00').split(':').map(Number);return (h||0)*60+(m||0)};
 const safeUrl=u=>/^https?:\/\/place\.map\.kakao\.com\//.test(u||'')?u.replace(/^http:/,'https:'):'';
 function card(p,i,n,st){
- const c=p.off?'#9aa4af':typeOf(p).color,u=safeUrl(p.url);
+ const c=p.off?'#9aa4af':typeOf(p).color,u=safeUrl(p.url),d=dayOf(p),N=dayN();
  return `<div class="pin-card${p.id===sel?' sel':''}${p.off?' off':''}" data-card="${p.id}">
-   <div class="ph"><span class="num" style="background:${c}">${p.off?'–':i+1}</span>
+   <div class="ph"><span class="num" style="background:${c}">${p.off?'–':lab(d,i)}</span>
     <input data-id="${p.id}" data-f="name" value="${esc(p.name)}" aria-label="장소 이름">
     <select data-id="${p.id}" data-f="type" aria-label="깃발 종류" style="border-color:${c}">${S.types.map((ty,k)=>`<option value="${k}"${k===p.type?' selected':''}>${esc(ty.name)}</option>`).join('')}</select>
     <button class="ic" data-id="${p.id}" data-a="go" aria-label="지도에서 보기" title="지도에서 보기">◎</button>
     <button class="ic" data-id="${p.id}" data-a="del" aria-label="삭제" title="삭제">✕</button></div>
-   <div class="pf">
+   <div class="pf four">
     <label>비용(원)<input type="number" inputmode="numeric" min="0" step="1000" data-id="${p.id}" data-f="cost" value="${+p.cost||0}"></label>
     <label>소요시간(분)<input type="number" inputmode="numeric" min="0" step="10" data-id="${p.id}" data-f="stay" value="${+p.stay||0}"></label>
+    <label>일차<select data-id="${p.id}" data-f="day">${Array.from({length:N},(_,k)=>`<option value="${k+1}"${k+1===d?' selected':''}>${k+1}일차</option>`).join('')}</select></label>
     ${p.off?'<span></span>':`<label>순서<input type="number" inputmode="numeric" min="1" max="${n}" data-id="${p.id}" data-f="order" value="${i+1}"></label>`}
    </div>
    <div class="clock">${st?`도착 ${clock(st.arr)} → 출발 ${clock(st.dep)}`:'동선에서 제외됨 · 시간·비용 합계에 들어가지 않아요'}${u?` · <a href="${esc(u)}" target="_blank" rel="noopener">카카오맵 장소 정보</a>`:''}
     <button type="button" class="offb" data-id="${p.id}" data-a="off">${p.off?'동선에 다시 넣기':'동선에서 제외'}</button></div></div>`;
 }
 function renderList(){
+ renderDays();
  const box=$('#pins');
  if(!S.pins.length){box.innerHTML='<div class="empty">아직 깃발이 없어요.<br>지도 아래 깃발을 끌어다 놓거나, 검색 결과에서 바로 꽂아 보세요.</div>';return}
- const C=compute(),R=C.R;
+ const C=compute();
  const kname=s=>encodeURIComponent(String(s).replace(/[,/]/g,' '));
  let html='';
- R.forEach((p,i)=>{
-  html+=card(p,i,R.length,C.stops[i]);
-  if(i<R.length-1){
-   const b=R[i+1],l=C.legs[i],M2=MODES[l.mode];
-   const kk=`https://map.kakao.com/link/by/${M2.kk}/${kname(p.name)},${p.lat},${p.lng}/${kname(b.name)},${b.lat},${b.lng}`;
-   const gg=`https://www.google.com/maps/dir/?api=1&origin=${p.lat},${p.lng}&destination=${b.lat},${b.lng}&travelmode=${M2.gg}`;
-   html+=`<div class="leg"><div class="seg">${Object.entries(MODES).map(([m,v])=>`<button type="button" data-leg="${l.key}" data-m="${m}" class="${l.mode===m?'on':''}">${v.n}</button>`).join('')}</div>
-    <div class="legi"><b>${hm(l.min)}</b> · ${won(l.cost)} · ${l.km.toFixed(1)}km${l.fix?' · <span style="color:var(--acc)">직접 입력값</span>':l.pending?' (경로 계산 중…)':' (추정)'}<br>
-    <span style="color:var(--mut)">비교: ${Object.entries(MODES).map(([m,v])=>`${v.s} ${hm(l.o[m].min)}${l.o[m].cost?' / '+won(l.o[m].cost):''}`).join(' · ')}</span><br>
-    <a href="${kk}" target="_blank" rel="noopener">카카오맵 경로</a><a href="${gg}" target="_blank" rel="noopener">구글맵 경로</a></div>
-    <div class="ovr"><label>실제 시간(분)<input type="number" inputmode="numeric" min="0" data-ov="${l.key}:${l.mode}" data-k="min" value="${l.ov.min??''}" placeholder="자동"></label><label>실제 요금(원)<input type="number" inputmode="numeric" min="0" step="100" data-ov="${l.key}:${l.mode}" data-k="cost" value="${l.ov.cost??''}" placeholder="자동"></label></div></div>`;
-  }
+ C.days.forEach(D=>{
+  if(curDay&&D.d!==curDay)return;
+  html+=`<div class="dayh"><div><b>${D.d}일차</b> <span>${D.R.length}곳 · ${clock(D.start)} → ${clock(D.end)} · 이동 ${hm(D.move)} · ${won(D.cost+D.trans)}</span></div>
+   <label>출발<input type="time" data-dstart="${D.d}" value="${esc(dayStart(D.d))}"></label></div>`;
+  if(!D.R.length)html+=`<div class="empty small">${D.d}일차에 아직 장소가 없어요.${curDay===D.d?' 지금 꽂는 깃발이 이 일차로 들어가요.':' 위에서 '+D.d+'일차를 고른 뒤 깃발을 꽂아 보세요.'}</div>`;
+  D.R.forEach((p,i)=>{
+   html+=card(p,i,D.R.length,D.stops[i]);
+   if(i<D.R.length-1){
+    const b=D.R[i+1],l=D.legs[i],M2=MODES[l.mode];
+    const kk=`https://map.kakao.com/link/by/${M2.kk}/${kname(p.name)},${p.lat},${p.lng}/${kname(b.name)},${b.lat},${b.lng}`;
+    const gg=`https://www.google.com/maps/dir/?api=1&origin=${p.lat},${p.lng}&destination=${b.lat},${b.lng}&travelmode=${M2.gg}`;
+    html+=`<div class="leg"><div class="seg">${Object.entries(MODES).map(([m,v])=>`<button type="button" data-leg="${l.key}" data-m="${m}" class="${l.mode===m?'on':''}">${v.n}</button>`).join('')}</div>
+     <div class="legi"><b>${hm(l.min)}</b> · ${won(l.cost)} · ${l.km.toFixed(1)}km${l.fix?' · <span style="color:var(--acc)">직접 입력값</span>':l.pending?' (경로 계산 중…)':' (추정)'}<br>
+     <span style="color:var(--mut)">비교: ${Object.entries(MODES).map(([m,v])=>`${v.s} ${hm(l.o[m].min)}${l.o[m].cost?' / '+won(l.o[m].cost):''}`).join(' · ')}</span><br>
+     <a href="${kk}" target="_blank" rel="noopener">카카오맵 경로</a><a href="${gg}" target="_blank" rel="noopener">구글맵 경로</a></div>
+     <div class="ovr"><label>실제 시간(분)<input type="number" inputmode="numeric" min="0" data-ov="${l.key}:${l.mode}" data-k="min" value="${l.ov.min??''}" placeholder="자동"></label><label>실제 요금(원)<input type="number" inputmode="numeric" min="0" step="100" data-ov="${l.key}:${l.mode}" data-k="cost" value="${l.ov.cost??''}" placeholder="자동"></label></div></div>`;
+   }
+  });
  });
- if(C.off.length)html+=`<h3 class="offh">동선에서 제외한 장소 ${C.off.length}곳</h3>`+C.off.map(p=>card(p,0,0,null)).join('');
+ const off=C.off.filter(p=>!curDay||dayOf(p)===curDay);
+ if(off.length)html+=`<h3 class="offh">동선에서 제외한 장소 ${off.length}곳</h3>`+off.map(p=>card(p,0,0,null)).join('');
  box.innerHTML=html;
 }
 const DOTC={move:'#8a94a0',extra:'#7b4fd6'};
@@ -514,7 +558,7 @@ function renderTotals(){
  $('#tBar').innerHTML=C.money?rows.filter(x=>x.v).map(x=>`<i style="width:${x.v/C.money*100}%;background:${x.c}" title="${esc(x.k)} ${won(x.v)}"></i>`).join(''):'';
  const dot=c=>`<span class="dot" style="display:inline-block;background:${c};vertical-align:-2px"></span> `;
  const lines=[
-  ['출발 → 도착',`${clock(C.start)} → ${clock(C.end)}`],
+  ...C.days.filter(D=>D.R.length).map(D=>[`${D.d}일차 (${D.R.length}곳)`,`${clock(D.start)} → ${clock(D.end)} · ${won(D.cost+D.trans)}`]),
   ['장소 체류시간',hm(C.stay)],
   ['이동시간 (대중교통 / 도보 / 자차)',`${hm(C.mv.transit)} / ${hm(C.mv.walk)} / ${hm(C.mv.car)}`],
   ...rows.map(r=>[dot(r.c)+esc(r.k),won(r.v)]),
@@ -552,6 +596,7 @@ function renderAll(route=true){
 /* list events */
 $('#pins').addEventListener('change',e=>{
  const el=e.target;
+ if(el.dataset.dstart){S.days.starts[el.dataset.dstart]=el.value||S.set.start;renderAll(false);put('meta','days',S.days);return}
  if(el.dataset.ov){const k=el.dataset.ov,o=S.ovr[k]||{};if(el.value==='')delete o[el.dataset.k];else o[el.dataset.k]=Math.max(0,+el.value||0);
   if(Object.keys(o).length){S.ovr[k]=o;put('ovr',k,o)}else{delete S.ovr[k];del('ovr',k)}renderAll(false);return}
  const id=el.dataset.id,f=el.dataset.f;if(!f)return;
@@ -560,7 +605,8 @@ $('#pins').addEventListener('change',e=>{
  if(f==='name')p.name=el.value.trim()||p.name;
  else if(f==='type')p.type=+el.value;
  else if(f==='cost'||f==='stay')p[f]=Math.max(0,+el.value||0);
- else if(f==='order'){const act=route().filter(q=>q!==p),to=Math.min(act.length+1,Math.max(1,+el.value||1))-1;act.splice(to,0,p);S.pins=act.concat(S.pins.filter(q=>q.off));S.pins.forEach((q,k)=>q.ord=k);renderAll();putMany('pin',S.pins);return}
+ else if(f==='order'){const act=route(dayOf(p)).filter(q=>q!==p),to=Math.min(act.length+1,Math.max(1,+el.value||1))-1;act.splice(to,0,p);act.forEach((q,k)=>q.ord=k);S.pins.sort(byOrd);renderAll();putMany('pin',act);return}
+ else if(f==='day'){p.day=+el.value||1;p.ord=Date.now();renderAll();put('pin',p.id,p);toast(`${p.day}일차 맨 끝으로 옮겼어요`);return}
  renderAll(false);put('pin',p.id,p);
 });
 $('#pins').addEventListener('click',e=>{
@@ -568,7 +614,7 @@ $('#pins').addEventListener('click',e=>{
  if(b.dataset.leg){S.modes[b.dataset.leg]=b.dataset.m;renderAll(false);put('mode',b.dataset.leg,{m:b.dataset.m});return}
  const id=b.dataset.id,i=S.pins.findIndex(p=>p.id===id);if(i<0)return;
  if(b.dataset.a==='del'){S.pins.splice(i,1);renderAll();del('pin',id);toast('깃발을 지웠어요')}
- if(b.dataset.a==='off'){const p=S.pins[i];p.off=!p.off;if(!p.off){p.ord=Math.max(0,...route().map(q=>q.ord))+1;S.pins.sort((a,b)=>(!!a.off-!!b.off)||byOrd(a,b))}renderAll();put('pin',p.id,p);toast(p.off?'동선에서 제외했어요 (지도에는 회색으로 남아요)':'동선 맨 끝에 다시 넣었어요');return}
+ if(b.dataset.a==='off'){const p=S.pins[i];p.off=!p.off;if(!p.off){p.ord=Math.max(0,...route(dayOf(p)).map(q=>q.ord))+1;S.pins.sort(byOrd)}renderAll();put('pin',p.id,p);toast(p.off?'동선에서 제외했어요 (지도에는 회색으로 남아요)':'동선 맨 끝에 다시 넣었어요');return}
  if(b.dataset.a==='go'){sel=id;M.fly(S.pins[i].lat,S.pins[i].lng,Math.max(M.zoom(),16));renderAll(false)}
 });
 $('#fit').addEventListener('click',()=>{if(S.pins.length)M.fit(S.pins.map(p=>[p.lat,p.lng]))});
@@ -656,9 +702,9 @@ $('#results').addEventListener('click',e=>{
 document.addEventListener('click',e=>{const b=e.target.closest('.addfrom');if(!b)return;const x=found[+b.dataset.r];if(!x)return;addPin(+b.dataset.k,{lat:x.lat,lng:x.lng},x.name,x.url);M.close()});
 
 /* ================= import / export / reset ================= */
-$('#exp').addEventListener('click',()=>{const d={types:S.types,pins:S.pins,extras:S.extras,modes:S.modes,ovr:S.ovr,set:S.set};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));a.download='trip-plan.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)});
+$('#exp').addEventListener('click',()=>{const d={types:S.types,pins:S.pins,extras:S.extras,modes:S.modes,ovr:S.ovr,days:S.days,set:S.set};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));a.download='trip-plan.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)});
 $('#impb').addEventListener('click',()=>$('#imp').click());
-$('#imp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.pins))throw 0;S.types=d.types||S.types;S.pins=d.pins;S.extras=d.extras||[];S.modes=d.modes||{};S.ovr=d.ovr||{};S.set={...S.set,...d.set};norm();renderTypes();renderSettings();renderAll();syncAll();$('#fit').click();toast('불러왔어요')}catch(err){toast('파일을 읽지 못했어요')}e.target.value=''});
+$('#imp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.pins))throw 0;S.types=d.types||S.types;S.pins=d.pins;S.extras=d.extras||[];S.modes=d.modes||{};S.ovr=d.ovr||{};S.days=d.days||{n:1,starts:{}};S.days.starts=S.days.starts||{};S.set={...S.set,...d.set};norm();renderTypes();renderSettings();renderAll();syncAll();$('#fit').click();toast('불러왔어요')}catch(err){toast('파일을 읽지 못했어요')}e.target.value=''});
 let resetArm=0;
 $('#reset').addEventListener('click',e=>{if(Date.now()-resetArm>3000){resetArm=Date.now();e.target.textContent='한 번 더 누르면 초기화';setTimeout(()=>e.target.textContent='전체 초기화',3000);return}
  const v=S.view;S=structuredClone(DEF);S.view=v;sel=null;renderTypes();renderSettings();renderAll();syncAll();e.target.textContent='전체 초기화';toast('초기화했어요')});
@@ -671,7 +717,8 @@ async function drawSummary(){
  try{await Promise.all([document.fonts.load(`800 40px ${F}`),document.fonts.load(`400 24px ${F}`),document.fonts.load(`600 24px ${F}`)])}catch(e){}
  const rows=costRows(C);
  const mapH=C.R.length?520:0;
- const H=150+190+(mapH?mapH+40:0)+80+C.stops.length*104+C.legs.length*58+90+rows.length*48+170+60;
+ const DD=C.days.filter(D=>D.R.length);
+ const H=150+190+(mapH?mapH+40:0)+80+DD.length*76+C.stops.length*104+C.legs.length*58+90+rows.length*48+170+60;
  cv.width=W;cv.height=H;
  const x=cv.getContext('2d');
  x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
@@ -679,7 +726,7 @@ async function drawSummary(){
  // header band
  x.fillStyle='#1d6fe0';x.fillRect(0,0,W,150);
  T('여행 동선 요약',P,72,44,800,'#ffffff');
- T(`${C.R.length}곳 · ${clock(C.start)} 출발 → ${clock(C.end)} 도착 · ${C.ppl}명`,P,116,24,400,'#dbe8ff');
+ T(DD.length>1?`${DD.length}일 · ${C.R.length}곳 · ${C.ppl}명`:`${C.R.length}곳 · ${clock(DD[0].start)} 출발 → ${clock(DD[0].end)} 도착 · ${C.ppl}명`,P,116,24,400,'#dbe8ff');
  let y=150;
  // totals
  const box=(X,lab,val,sub)=>{x.fillStyle='#f2f4f6';x.beginPath();x.roundRect(X,y+30,(W-P*2-24)/2,140,18);x.fill();T(lab,X+28,y+76,22,400,'#5f6873');T(val,X+28,y+128,44,800,'#16191d');if(sub)T(sub,X+28,y+160,20,400,'#5f6873')};
@@ -698,8 +745,9 @@ async function drawSummary(){
   const ox=bx+bw/2-((mnx+mxx)/2)*sc,oy=by+bh/2-((mny+mxy)/2)*sc;
   const pr=(la,ln)=>[ln*cs*sc+ox,-la*sc+oy];
   x.save();x.beginPath();x.roundRect(bx,by,bw,bh,18);x.clip();
-  C.legs.forEach((l,i)=>{
-   const a=C.R[i],b=C.R[i+1],st=LSTYLE[l.mode];
+  const PL=[];C.days.forEach(D=>D.legs.forEach((l,i)=>PL.push([l,D.R[i],D.R[i+1]])));
+  PL.forEach(([l,a,b])=>{
+   const st=LSTYLE[l.mode];
    const line=l.mode==='car'&&l.geo?l.geo:[[a.lat,a.lng],[b.lat,b.lng]];
    x.strokeStyle=st.c;x.lineWidth=st.w;x.setLineDash(st.d);x.lineCap='round';x.lineJoin='round';
    x.beginPath();line.forEach((g,k)=>{const q=pr(g[0],g[1]);k?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1])});x.stroke();
@@ -708,31 +756,37 @@ async function drawSummary(){
    x.fillStyle='#16191d';x.beginPath();x.roundRect(mm[0]-lw/2,mm[1]-16,lw,32,16);x.fill();T(lab,mm[0],mm[1]+7,19,600,'#ffffff','center');
   });
   x.setLineDash([]);
-  C.R.forEach((p,i)=>{
-   const q=pr(p.lat,p.lng),c=typeOf(p).color;
+  C.stops.forEach(({p,d,i})=>{
+   const q=pr(p.lat,p.lng),c=typeOf(p).color,L2=lab(d,i);
    x.font=`600 21px ${F}`;const nm=fit(x,p.name,220),nw=x.measureText(nm).width+20;
    x.fillStyle='rgba(255,255,255,.95)';x.beginPath();x.roundRect(q[0]+26,q[1]-18,nw,36,10);x.fill();
    T(nm,q[0]+36,q[1]+8,21,600,'#16191d');
-   x.fillStyle=c;x.beginPath();x.arc(q[0],q[1],22,0,7);x.fill();x.lineWidth=4;x.strokeStyle='#ffffff';x.stroke();
-   T(String(i+1),q[0],q[1]+8,22,800,'#ffffff','center');
+   x.fillStyle=c;x.beginPath();x.arc(q[0],q[1],L2.length>2?27:22,0,7);x.fill();x.lineWidth=4;x.strokeStyle='#ffffff';x.stroke();
+   T(L2,q[0],q[1]+7,L2.length>2?18:22,800,'#ffffff','center');
   });
   x.restore();
   y+=mapH+40;
  }
  // timeline
  T('일정',P,y+50,30,800,'#16191d');y+=80;
- C.stops.forEach((s,i)=>{
-  const p=s.p,c=typeOf(p).color;
-  T(clock(s.arr),P,y+40,24,600,'#16191d');
-  x.fillStyle=c;x.beginPath();x.arc(P+130,y+32,20,0,7);x.fill();T(String(i+1),P+130,y+40,20,800,'#ffffff','center');
-  x.font=`800 28px ${F}`;T(fit(x,p.name,W-P-180-200),P+170,y+42,28,800,'#16191d');
-  T(won(+p.cost||0),W-P,y+42,26,600,'#16191d','right');
-  T(`${typeOf(p).name} · ${hm(+p.stay||0)} 머무름 · ${clock(s.dep)} 출발`,P+170,y+76,21,400,'#5f6873');
-  y+=104;
-  if(i<C.legs.length){const l=C.legs[i],st=LSTYLE[l.mode];
-   x.strokeStyle=st.c;x.lineWidth=5;x.setLineDash(st.d);x.beginPath();x.moveTo(P+130,y-30);x.lineTo(P+130,y+40);x.stroke();x.setLineDash([]);
-   T(`${MODES[l.mode].n} ${hm(l.min)} · ${l.km.toFixed(1)}km${l.cost?' · '+won(l.cost):''}${l.fix?'':' (추정)'}`,P+170,y+14,21,600,st.c);
-   y+=58}
+ DD.forEach(D=>{
+  x.fillStyle='#eef3f8';x.beginPath();x.roundRect(P,y,W-P*2,58,12);x.fill();
+  T(`${D.d}일차`,P+20,y+38,24,800,'#1d6fe0');
+  T(`${clock(D.start)} → ${clock(D.end)} · 이동 ${hm(D.move)} · ${won(D.cost+D.trans)}`,W-P-20,y+38,21,400,'#16191d','right');
+  y+=76;
+  D.stops.forEach((s,i)=>{
+   const p=s.p,c=typeOf(p).color,L2=lab(D.d,i);
+   T(clock(s.arr),P,y+40,24,600,'#16191d');
+   x.fillStyle=c;x.beginPath();x.arc(P+130,y+32,L2.length>2?24:20,0,7);x.fill();T(L2,P+130,y+40,L2.length>2?16:20,800,'#ffffff','center');
+   x.font=`800 28px ${F}`;T(fit(x,p.name,W-P-180-200),P+170,y+42,28,800,'#16191d');
+   T(won(+p.cost||0),W-P,y+42,26,600,'#16191d','right');
+   T(`${typeOf(p).name} · ${hm(+p.stay||0)} 머무름 · ${clock(s.dep)} 출발`,P+170,y+76,21,400,'#5f6873');
+   y+=104;
+   if(i<D.legs.length){const l=D.legs[i],st=LSTYLE[l.mode];
+    x.strokeStyle=st.c;x.lineWidth=5;x.setLineDash(st.d);x.beginPath();x.moveTo(P+130,y-30);x.lineTo(P+130,y+40);x.stroke();x.setLineDash([]);
+    T(`${MODES[l.mode].n} ${hm(l.min)} · ${l.km.toFixed(1)}km${l.cost?' · '+won(l.cost):''}${l.fix?'':' (추정)'}`,P+170,y+14,21,600,st.c);
+    y+=58}
+  });
  });
  // costs
  y+=20;T('비용 내역',P,y+50,30,800,'#16191d');y+=90;
@@ -744,10 +798,11 @@ async function drawSummary(){
  y+=170;T('이동시간·요금은 직접 입력하지 않은 구간은 추정치입니다',W/2,y,18,400,'#8a94a0','center');
 }
 function summaryText(){
- const C=compute();
- let t=`[여행 동선] ${C.R.length}곳 · ${clock(C.start)}→${clock(C.end)}\n총 소요 ${hm(C.total)} · 총 비용 ${won(C.money)} (1인당 ${won(C.money/C.ppl)})\n\n`;
- C.stops.forEach((s,i)=>{t+=`${i+1}. ${clock(s.arr)} ${s.p.name} (${hm(+s.p.stay||0)}${+s.p.cost?', '+won(s.p.cost):''})\n`;
-  if(i<C.legs.length){const l=C.legs[i];t+=`   ↓ ${MODES[l.mode].n} ${hm(l.min)}${l.cost?', '+won(l.cost):''}\n`}});
+ const C=compute(),DD=C.days.filter(D=>D.R.length);
+ let t=`[여행 동선] ${DD.length>1?DD.length+'일 · ':''}${C.R.length}곳\n총 소요 ${hm(C.total)} · 총 비용 ${won(C.money)} (1인당 ${won(C.money/C.ppl)})\n`;
+ DD.forEach(D=>{t+=`\n■ ${D.d}일차 ${clock(D.start)}→${clock(D.end)}\n`;
+  D.stops.forEach((s,i)=>{t+=`${lab(D.d,i)}. ${clock(s.arr)} ${s.p.name} (${hm(+s.p.stay||0)}${+s.p.cost?', '+won(s.p.cost):''})\n`;
+   if(i<D.legs.length){const l=D.legs[i];t+=`   ↓ ${MODES[l.mode].n} ${hm(l.min)}${l.cost?', '+won(l.cost):''}\n`}})});
  t+='\n[비용]\n'+costRows(C).map(r=>`- ${r.k}: ${won(r.v)}`).join('\n');
  if(plan)t+=`\n\n함께 보기: ${location.origin}${location.pathname}#plan-${plan}`;
  return t;
@@ -764,12 +819,12 @@ $('#sumtext').addEventListener('click',async()=>{try{await navigator.clipboard.w
 
 /* bulk mode */
 $('#bulk').addEventListener('click',e=>{
- const b=e.target.closest('[data-bm]');if(!b)return;const m=b.dataset.bm,R=route(),keys=[];
- for(let i=0;i<R.length-1;i++)keys.push(mk(R[i],R[i+1]));
+ const b=e.target.closest('[data-bm]');if(!b)return;const m=b.dataset.bm;
+ const keys=pairs().filter(([a])=>!curDay||dayOf(a)===curDay).map(([a,c])=>mk(a,c));
  if(!keys.length){toast('구간이 아직 없어요');return}
  if(m==='auto'){keys.forEach(k=>{if(S.modes[k]){delete S.modes[k];del('mode',k)}})}
  else{keys.forEach(k=>S.modes[k]=m);putMany('mode',keys.map(k=>({id:k,m})))}
- renderAll(false);toast(m==='auto'?'모든 구간을 자동(가까우면 도보)으로 바꿨어요':`모든 구간을 ${MODES[m].n}(으)로 바꿨어요`);
+ renderAll(false);const sc=curDay?`${curDay}일차 `:'모든 ';toast(m==='auto'?`${sc}구간을 자동(가까우면 도보)으로 바꿨어요`:`${sc}구간을 ${MODES[m].n}(으)로 바꿨어요`);
 });
 
 /* ================= realtime share ================= */
@@ -783,7 +838,7 @@ async function put(kind,id,data){if(!plan||!sb)return;const {error}=await sb.fro
 async function putMany(kind,list){if(!plan||!sb)return;const {error}=await sb.from('trip_items').upsert(list.map(x=>row(kind,x.id,x)));if(error){setStat('err');return}list.forEach(x=>bcast({kind,id:String(x.id),data:x}))}
 async function del(kind,id){if(!plan||!sb)return;const {error}=await sb.from('trip_items').delete().match({plan_id:plan,kind,item_id:String(id)});if(error){setStat('err');return}bcast({kind,id:String(id),data:null})}
 function allRows(){const r=[];S.pins.forEach(p=>r.push(row('pin',p.id,p)));S.extras.forEach(x=>r.push(row('extra',x.id,x)));
- r.push(row('meta','types',S.types),row('meta','set',S.set));Object.entries(S.modes).forEach(([k,v])=>r.push(row('mode',k,{m:v})));Object.entries(S.ovr).forEach(([k,v])=>r.push(row('ovr',k,v)));return r}
+ r.push(row('meta','types',S.types),row('meta','set',S.set),row('meta','days',S.days));Object.entries(S.modes).forEach(([k,v])=>r.push(row('mode',k,{m:v})));Object.entries(S.ovr).forEach(([k,v])=>r.push(row('ovr',k,v)));return r}
 async function syncAll(){if(!plan||!sb)return;
  let {error}=await sb.from('trip_items').delete().eq('plan_id',plan);
  if(!error)({error}=await sb.from('trip_items').upsert(allRows()));
@@ -794,12 +849,12 @@ function applyOne(kind,id,d){
  else if(kind==='extra'){const i=S.extras.findIndex(x=>x.id===id);if(d==null){if(i>=0)S.extras.splice(i,1)}else{const x={...d,id};if(i>=0)S.extras[i]=x;else S.extras.push(x)}}
  else if(kind==='mode'){if(d==null)delete S.modes[id];else S.modes[id]=d.m}
  else if(kind==='ovr'){if(d==null)delete S.ovr[id];else S.ovr[id]=d}
- else if(kind==='meta'&&d){if(id==='types'&&Array.isArray(d)&&d.length===4)S.types=d;if(id==='set')S.set={...DEF.set,...d}}
+ else if(kind==='meta'&&d){if(id==='days')S.days={n:Math.max(1,+d.n||1),starts:d.starts||{}};if(id==='types'&&Array.isArray(d)&&d.length===4)S.types=d;if(id==='set')S.set={...DEF.set,...d}}
 }
 async function pull(){if(!plan||!sb)return;
  const {data,error}=await sb.from('trip_items').select('kind,item_id,data').eq('plan_id',plan);
  if(error){setStat('err');return}
- S.pins=[];S.extras=[];S.modes={};S.ovr={};
+ S.pins=[];S.extras=[];S.modes={};S.ovr={};S.days={n:1,starts:{}};
  data.forEach(r=>applyOne(r.kind,r.item_id,r.data));norm();S.pins.sort(byOrd);
  if(sel&&!S.pins.some(p=>p.id===sel))sel=null;
  remoteRender();
