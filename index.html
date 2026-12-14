@@ -80,6 +80,17 @@ h1 small.kk{background:#fee500;color:#191600}
 <style>
 .pin-card{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)}
 .pin-card.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc2)}
+.pin-card.off{opacity:.7;border-style:dashed}
+.offb{min-height:30px;padding:2px 10px;font-size:12px;margin-left:6px;border-radius:99px}
+.offh{font-size:14px;margin:16px 0 8px;color:var(--mut)}
+.bulk{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-2px 0 12px;font-size:13px;color:var(--mut)}
+.bulk span{margin-right:2px}
+#pins .pin-card+.pin-card{margin-top:8px}
+#sum{position:fixed;inset:0;z-index:2000;background:rgba(10,12,16,.6);display:grid;place-items:center;padding:12px}
+.sumbox{background:var(--bg);border-radius:16px;padding:14px;width:min(560px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px}
+.sumbar{display:flex;justify-content:space-between;align-items:center;font-size:17px}
+.sumimg{overflow:auto;border:1px solid var(--line);border-radius:10px;flex:1;min-height:0}
+#sumc{width:100%;height:auto;display:block}
 .ph{display:flex;gap:6px;align-items:center}
 .num{flex:none;width:26px;height:26px;border-radius:50%;color:#fff;font-weight:800;display:grid;place-items:center;font-size:13px}
 .ph input{font-weight:600}
@@ -102,6 +113,7 @@ h1 small.kk{background:#fee500;color:#191600}
 </style>
 <section>
   <h2>동선 <span><button id="fit" type="button">전체 보기</button></span></h2>
+  <div class="bulk" id="bulk"><span>모든 구간 이동 방법</span><button type="button" class="chip" data-bm="transit">대중교통</button><button type="button" class="chip" data-bm="walk">도보</button><button type="button" class="chip" data-bm="car">자차·렌트</button><button type="button" class="chip" data-bm="auto">자동</button></div>
   <div id="pins"></div>
 </section>
 <style>
@@ -130,7 +142,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
   <div class="presets" id="exPre"></div>
 </section>
 <section>
-  <h2>합계</h2>
+  <h2>합계 <span><button type="button" class="pri" id="sumopen">요약·캡처 보기</button></span></h2>
   <div class="tot">
     <div class="big"><small>총 소요시간</small><strong id="tTime">0분</strong></div>
     <div class="big"><small>총 비용</small><strong id="tCost">0원</strong></div>
@@ -199,6 +211,9 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
   <div id="palette"></div>
   <div id="toast"></div>
 </main>
+<div id="sum" hidden><div class="sumbox"><div class="sumbar"><b>동선 요약</b><button type="button" id="sumx">닫기</button></div>
+<div class="sumimg"><canvas id="sumc"></canvas></div>
+<div class="btns"><button type="button" class="pri" id="sumsave">이미지 저장</button><button type="button" id="sumshare">공유하기</button><button type="button" id="sumtext">텍스트 복사</button></div></div></div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -258,11 +273,11 @@ function LeafletM(el,v){
   onMove:cb=>map.on('moveend',cb),
   clear:()=>pins.clearLayers(),
   pin:(p,i,c,sel,onDrag,onClick)=>{
-   const icon=L.divIcon({className:'pinm',iconSize:[30,40],iconAnchor:[5,38],html:`<div class="pw">${flagSVG(c)}<span class="n" style="background:${c}">${i+1}</span><b>${esc(p.name)}</b></div>`});
+   const icon=L.divIcon({className:'pinm',iconSize:[30,40],iconAnchor:[5,38],html:`<div class="pw">${flagSVG(c)}<span class="n" style="background:${c}">${esc(i)}</span><b>${esc(p.name)}</b></div>`});
    const m=L.marker([p.lat,p.lng],{icon,draggable:true,zIndexOffset:sel?1000:0}).addTo(pins);
    m.on('dragend',()=>{const ll=m.getLatLng();onDrag(ll.lat,ll.lng)});m.on('click',onClick);
   },
-  line:(pts,car)=>L.polyline(pts,car?{color:'#16191d',weight:5,opacity:.75}:{color:'#1d6fe0',weight:4,dashArray:'8 8',opacity:.9}).addTo(pins),
+  line:(pts,m)=>L.polyline(pts,m==='car'?{color:'#16191d',weight:5,opacity:.75}:m==='walk'?{color:'#2a9d5c',weight:4,dashArray:'2 8',opacity:.95}:{color:'#1d6fe0',weight:4,dashArray:'8 8',opacity:.9}).addTo(pins),
   label:(lat,lng,t)=>L.marker([lat,lng],{interactive:false,icon:L.divIcon({className:'lgl',iconSize:[0,0],html:`<div>${esc(t)}</div>`})}).addTo(pins),
   clearTmp:()=>tmp.clearLayers(),
   dot:(lat,lng,cb)=>L.circleMarker([lat,lng],{radius:6,color:'#fff',weight:2,fillColor:'#16191d',fillOpacity:.85}).addTo(tmp).on('click',cb),
@@ -296,7 +311,7 @@ function KakaoM(el,v){
   clear:()=>{objs.forEach(o=>o.setMap(null));objs=[]},
   pin:(p,i,c,sel,onDrag,onClick)=>{
    const m=new K.Marker({position:LL(p.lat,p.lng),image:img(c),draggable:true,zIndex:sel?10:3});m.setMap(map);
-   const lab=elOf(`<div class="pw kk"><span class="n" style="background:${c}">${i+1}</span><b>${esc(p.name)}</b></div>`);
+   const lab=elOf(`<div class="pw kk"><span class="n" style="background:${c}">${esc(i)}</span><b>${esc(p.name)}</b></div>`);
    const o=ov(p.lat,p.lng,lab,0,1,sel?11:4);
    if(lab.parentElement)lab.parentElement.style.pointerEvents='none';
    K.event.addListener(m,'drag',()=>o.setPosition(m.getPosition()));
@@ -304,7 +319,7 @@ function KakaoM(el,v){
    K.event.addListener(m,'click',onClick);
    objs.push(m,o);
   },
-  line:(pts,car)=>{const l=new K.Polyline({path:pts.map(p=>LL(p[0],p[1])),strokeWeight:car?5:4,strokeColor:car?'#16191d':'#1d6fe0',strokeOpacity:car?.75:.9,strokeStyle:car?'solid':'shortdash'});l.setMap(map);objs.push(l)},
+  line:(pts,m)=>{const car=m==='car',w=m==='walk';const l=new K.Polyline({path:pts.map(p=>LL(p[0],p[1])),strokeWeight:car?5:4,strokeColor:car?'#16191d':w?'#2a9d5c':'#1d6fe0',strokeOpacity:car?.75:.9,strokeStyle:car?'solid':w?'shortdot':'shortdash'});l.setMap(map);objs.push(l)},
   label:(lat,lng,t)=>{const n=elOf(`<div class="lglk">${esc(t)}</div>`);objs.push(ov(lat,lng,n,.5,.5,2))},
   clearTmp:()=>{tmp.forEach(o=>o.setMap(null));tmp=[]},
   dot:(lat,lng,cb)=>{const n=elOf('<div class="kdot"></div>');n.addEventListener('click',cb);tmp.push(ov(lat,lng,n,.5,.5,3))},
@@ -376,8 +391,9 @@ let busy=false;
 async function fetchRoutes(){
  if(busy)return;busy=true;
  try{
-  for(let i=0;i<S.pins.length-1;i++){
-   const a=S.pins[i],b=S.pins[i+1],k=rk(a,b);
+  const RR=route();
+  for(let i=0;i<RR.length-1;i++){
+   const a=RR[i],b=RR[i+1],k=rk(a,b);
    if(S.cache[k]||failed.has(k))continue;
    try{
     const res=await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=simplified&geometries=geojson`);
@@ -388,50 +404,67 @@ async function fetchRoutes(){
    await new Promise(r=>setTimeout(r,350));
   }
  }finally{busy=false}
- if(S.pins.some((p,i)=>i<S.pins.length-1&&!S.cache[rk(p,S.pins[i+1])]&&!failed.has(rk(p,S.pins[i+1]))))fetchRoutes();
+ const R2=route();if(R2.some((p,i)=>i<R2.length-1&&!S.cache[rk(p,R2[i+1])]&&!failed.has(rk(p,R2[i+1]))))fetchRoutes();
 }
+const MODES={transit:{n:'대중교통',s:'대중',kk:'traffic',gg:'transit'},walk:{n:'도보',s:'도보',kk:'walk',gg:'walking'},car:{n:'자차·렌트',s:'자차',kk:'car',gg:'driving'}};
+const route=()=>S.pins.filter(p=>!p.off);
 function leg(a,b){
- const r=S.cache[rk(a,b)],h=hav(a,b),k=rk(a,b);
- const km=r?r.km:h*1.35,mode=S.modes[mk(a,b)]||S.set.def,st=S.set;
- const car={min:(r?r.min:km/40*60)*1.2+5,cost:km/Math.max(st.eff,1)*st.fuel};
- let tr;
- if(h<0.8)tr={min:h*1.3/4.5*60,cost:0,walk:true};
- else{const sp=km>30?45:22;tr={min:12+km/sp*60,cost:(st.fare+Math.ceil(Math.max(0,km-10)/5)*100)*st.people}}
- const oc=S.ovr[mk(a,b)+':car'],ot=S.ovr[mk(a,b)+':transit'];
- if(oc){if(oc.min!=null)car.min=oc.min;if(oc.cost!=null)car.cost=oc.cost;car.fix=true}
- if(ot){if(ot.min!=null)tr.min=ot.min;if(ot.cost!=null)tr.cost=ot.cost;tr.fix=true}
- const use=mode==='car'?car:tr;
- return {fix:!!use.fix,ov:(mode==='car'?oc:ot)||{},mode,km,car,tr,min:use.min,cost:use.cost,pending:!r&&!failed.has(k),geo:r&&r.geo,walk:tr.walk};
+ const k=rk(a,b),r=S.cache[k],h=hav(a,b),key=mk(a,b),st=S.set;
+ const km=r?r.km:h*1.35;
+ let mode=S.modes[key]||(h<0.8?'walk':st.def);if(!MODES[mode])mode='transit';
+ const sp=km>30?45:22;
+ const o={
+  car:{min:(r?r.min:km/40*60)*1.2+5,cost:km/Math.max(st.eff,1)*st.fuel},
+  transit:{min:12+km/sp*60,cost:(st.fare+Math.ceil(Math.max(0,km-10)/5)*100)*st.people},
+  walk:{min:Math.min(km,h*1.4)/4.5*60,cost:0}
+ };
+ for(const m in o){const v=S.ovr[key+':'+m];if(v){if(v.min!=null)o[m].min=v.min;if(v.cost!=null)o[m].cost=v.cost;o[m].fix=true}}
+ const use=o[mode];
+ return {key,mode,km:mode==='walk'?Math.min(km,h*1.4):km,o,min:use.min,cost:use.cost,fix:!!use.fix,ov:S.ovr[key+':'+mode]||{},pending:!r&&!failed.has(k),geo:r&&r.geo};
+}
+function compute(){
+ const R=route(),ppl=Math.max(1,S.set.people),start=toMin(S.set.start);
+ let t=start,stay=0,cost=0,fare=0,fuel=0;const mv={transit:0,walk:0,car:0};
+ const stops=[],legs=[];
+ R.forEach((p,i)=>{
+  const arr=t;t+=+p.stay||0;stay+=+p.stay||0;cost+=+p.cost||0;
+  stops.push({p,arr,dep:t});
+  if(i<R.length-1){const l=leg(p,R[i+1]);legs.push(l);t+=l.min;mv[l.mode]+=l.min;if(l.mode==='car')fuel+=l.cost;else fare+=l.cost}
+ });
+ const anyCar=legs.some(l=>l.mode==='car');
+ const rent=anyCar?S.set.rent*S.set.days:0;
+ const extras=S.extras.filter(x=>+x.amt).map(x=>({name:x.name||'추가 비용',pp:x.pp,amt:+x.amt,v:(+x.amt)*(x.pp?ppl:1)}));
+ const exSum=extras.reduce((s,x)=>s+x.v,0);
+ const byType=S.types.map((ty,k)=>({t:ty,v:R.filter(p=>p.type===k).reduce((s,p)=>s+(+p.cost||0),0)}));
+ const move=mv.transit+mv.walk+mv.car,total=stay+move,money=cost+fare+fuel+rent+exSum;
+ return {R,stops,legs,ppl,start,end:start+total,stay,mv,move,total,cost,fare,fuel,rent,anyCar,extras,exSum,byType,money,off:S.pins.filter(p=>p.off)};
 }
 
 /* ================= render ================= */
 let sel=null;
 function renderMap(){
  M.clear();
- S.pins.forEach((p,i)=>{
-  M.pin(p,i,typeOf(p).color,p.id===sel,
+ const R=route();
+ S.pins.forEach(p=>{
+  const i=R.indexOf(p);
+  M.pin(p,p.off?'–':String(i+1),p.off?'#9aa4af':typeOf(p).color,p.id===sel,
    (lat,lng)=>{p.lat=+lat.toFixed(6);p.lng=+lng.toFixed(6);renderAll();put('pin',p.id,p)},
    ()=>{sel=p.id;renderAll(false);const el=document.querySelector(`[data-card="${p.id}"]`);if(el)el.scrollIntoView({block:'center',behavior:'smooth'})});
  });
- for(let i=0;i<S.pins.length-1;i++){
-  const a=S.pins[i],b=S.pins[i+1],l=leg(a,b),car=l.mode==='car';
-  const pts=car&&l.geo?l.geo:[[a.lat,a.lng],[b.lat,b.lng]];
-  M.line(pts,car);
+ for(let i=0;i<R.length-1;i++){
+  const a=R[i],b=R[i+1],l=leg(a,b);
+  const pts=l.mode==='car'&&l.geo?l.geo:[[a.lat,a.lng],[b.lat,b.lng]];
+  M.line(pts,l.mode);
   const mid=pts.length>2?pts[Math.floor(pts.length/2)]:[(a.lat+b.lat)/2,(a.lng+b.lng)/2];
-  M.label(mid[0],mid[1],`${car?'자차':(l.walk?'도보':'대중')} ${hm(l.min)}`);
+  M.label(mid[0],mid[1],`${MODES[l.mode].s} ${hm(l.min)}`);
  }
 }
 const toMin=s=>{const [h,m]=String(s||'09:00').split(':').map(Number);return (h||0)*60+(m||0)};
 const safeUrl=u=>/^https?:\/\/place\.map\.kakao\.com\//.test(u||'')?u.replace(/^http:/,'https:'):'';
-function renderList(){
- const box=$('#pins');
- if(!S.pins.length){box.innerHTML='<div class="empty">아직 깃발이 없어요.<br>지도 아래 깃발을 끌어다 놓거나, 검색 결과에서 바로 꽂아 보세요.</div>';return}
- let t=toMin(S.set.start),html='';
- const kname=s=>encodeURIComponent(String(s).replace(/[,/]/g,' '));
- S.pins.forEach((p,i)=>{
-  const c=typeOf(p).color,arr=t,u=safeUrl(p.url);t+=+p.stay||0;
-  html+=`<div class="pin-card${p.id===sel?' sel':''}" data-card="${p.id}">
-   <div class="ph"><span class="num" style="background:${c}">${i+1}</span>
+function card(p,i,n,st){
+ const c=p.off?'#9aa4af':typeOf(p).color,u=safeUrl(p.url);
+ return `<div class="pin-card${p.id===sel?' sel':''}${p.off?' off':''}" data-card="${p.id}">
+   <div class="ph"><span class="num" style="background:${c}">${p.off?'–':i+1}</span>
     <input data-id="${p.id}" data-f="name" value="${esc(p.name)}" aria-label="장소 이름">
     <select data-id="${p.id}" data-f="type" aria-label="깃발 종류" style="border-color:${c}">${S.types.map((ty,k)=>`<option value="${k}"${k===p.type?' selected':''}>${esc(ty.name)}</option>`).join('')}</select>
     <button class="ic" data-id="${p.id}" data-a="go" aria-label="지도에서 보기" title="지도에서 보기">◎</button>
@@ -439,47 +472,58 @@ function renderList(){
    <div class="pf">
     <label>비용(원)<input type="number" inputmode="numeric" min="0" step="1000" data-id="${p.id}" data-f="cost" value="${+p.cost||0}"></label>
     <label>소요시간(분)<input type="number" inputmode="numeric" min="0" step="10" data-id="${p.id}" data-f="stay" value="${+p.stay||0}"></label>
-    <label>순서<input type="number" inputmode="numeric" min="1" max="${S.pins.length}" data-id="${p.id}" data-f="order" value="${i+1}"></label>
+    ${p.off?'<span></span>':`<label>순서<input type="number" inputmode="numeric" min="1" max="${n}" data-id="${p.id}" data-f="order" value="${i+1}"></label>`}
    </div>
-   <div class="clock">도착 ${clock(arr)} → 출발 ${clock(t)}${u?` · <a href="${esc(u)}" target="_blank" rel="noopener">카카오맵 장소 정보</a>`:''}</div></div>`;
-  if(i<S.pins.length-1){
-   const b=S.pins[i+1],l=leg(p,b);t+=l.min;
-   const kk=m=>`https://map.kakao.com/link/by/${m}/${kname(p.name)},${p.lat},${p.lng}/${kname(b.name)},${b.lat},${b.lng}`;
-   const gg=m=>`https://www.google.com/maps/dir/?api=1&origin=${p.lat},${p.lng}&destination=${b.lat},${b.lng}&travelmode=${m}`;
-   html+=`<div class="leg"><div class="seg"><button data-leg="${mk(p,b)}" data-m="transit" class="${l.mode!=='car'?'on':''}">${l.walk?'도보':'대중교통'}</button><button data-leg="${mk(p,b)}" data-m="car" class="${l.mode==='car'?'on':''}">자차·렌트</button></div>
+   <div class="clock">${st?`도착 ${clock(st.arr)} → 출발 ${clock(st.dep)}`:'동선에서 제외됨 · 시간·비용 합계에 들어가지 않아요'}${u?` · <a href="${esc(u)}" target="_blank" rel="noopener">카카오맵 장소 정보</a>`:''}
+    <button type="button" class="offb" data-id="${p.id}" data-a="off">${p.off?'동선에 다시 넣기':'동선에서 제외'}</button></div></div>`;
+}
+function renderList(){
+ const box=$('#pins');
+ if(!S.pins.length){box.innerHTML='<div class="empty">아직 깃발이 없어요.<br>지도 아래 깃발을 끌어다 놓거나, 검색 결과에서 바로 꽂아 보세요.</div>';return}
+ const C=compute(),R=C.R;
+ const kname=s=>encodeURIComponent(String(s).replace(/[,/]/g,' '));
+ let html='';
+ R.forEach((p,i)=>{
+  html+=card(p,i,R.length,C.stops[i]);
+  if(i<R.length-1){
+   const b=R[i+1],l=C.legs[i],M2=MODES[l.mode];
+   const kk=`https://map.kakao.com/link/by/${M2.kk}/${kname(p.name)},${p.lat},${p.lng}/${kname(b.name)},${b.lat},${b.lng}`;
+   const gg=`https://www.google.com/maps/dir/?api=1&origin=${p.lat},${p.lng}&destination=${b.lat},${b.lng}&travelmode=${M2.gg}`;
+   html+=`<div class="leg"><div class="seg">${Object.entries(MODES).map(([m,v])=>`<button type="button" data-leg="${l.key}" data-m="${m}" class="${l.mode===m?'on':''}">${v.n}</button>`).join('')}</div>
     <div class="legi"><b>${hm(l.min)}</b> · ${won(l.cost)} · ${l.km.toFixed(1)}km${l.fix?' · <span style="color:var(--acc)">직접 입력값</span>':l.pending?' (경로 계산 중…)':' (추정)'}<br>
-    <span style="color:var(--mut)">비교: ${l.walk?'도보':'대중'} ${hm(l.tr.min)} / ${won(l.tr.cost)} · 자차 ${hm(l.car.min)} / ${won(l.car.cost)}</span><br>
-    <a href="${kk(l.mode==='car'?'car':(l.walk?'walk':'traffic'))}" target="_blank" rel="noopener">카카오맵 경로</a><a href="${gg(l.mode==='car'?'driving':(l.walk?'walking':'transit'))}" target="_blank" rel="noopener">구글맵 경로</a></div>
-    <div class="ovr"><label>실제 시간(분)<input type="number" inputmode="numeric" min="0" data-ov="${mk(p,b)}:${l.mode==='car'?'car':'transit'}" data-k="min" value="${l.ov.min??''}" placeholder="자동"></label><label>실제 요금(원)<input type="number" inputmode="numeric" min="0" step="100" data-ov="${mk(p,b)}:${l.mode==='car'?'car':'transit'}" data-k="cost" value="${l.ov.cost??''}" placeholder="자동"></label></div></div>`;
+    <span style="color:var(--mut)">비교: ${Object.entries(MODES).map(([m,v])=>`${v.s} ${hm(l.o[m].min)}${l.o[m].cost?' / '+won(l.o[m].cost):''}`).join(' · ')}</span><br>
+    <a href="${kk}" target="_blank" rel="noopener">카카오맵 경로</a><a href="${gg}" target="_blank" rel="noopener">구글맵 경로</a></div>
+    <div class="ovr"><label>실제 시간(분)<input type="number" inputmode="numeric" min="0" data-ov="${l.key}:${l.mode}" data-k="min" value="${l.ov.min??''}" placeholder="자동"></label><label>실제 요금(원)<input type="number" inputmode="numeric" min="0" step="100" data-ov="${l.key}:${l.mode}" data-k="cost" value="${l.ov.cost??''}" placeholder="자동"></label></div></div>`;
   }
  });
+ if(C.off.length)html+=`<h3 class="offh">동선에서 제외한 장소 ${C.off.length}곳</h3>`+C.off.map(p=>card(p,0,0,null)).join('');
  box.innerHTML=html;
 }
+const DOTC={move:'#8a94a0',extra:'#7b4fd6'};
+function costRows(C){
+ return [
+  ...C.byType.filter(x=>x.v).map(x=>({c:x.t.color,k:`${x.t.name} 비용`,v:x.v})),
+  ...(C.legs.some(l=>l.mode==='transit')?[{c:DOTC.move,k:`대중교통 요금 (${C.ppl}명)`,v:C.fare}]:[]),...(C.anyCar?[{c:DOTC.move,k:'유류비',v:C.fuel}]:[]),
+  ...(C.anyCar?[{c:DOTC.move,k:`렌트비 (${S.set.days}일)`,v:C.rent}]:[]),
+  ...C.extras.map(x=>({c:DOTC.extra,k:x.name+(x.pp?` (${won(x.amt)}×${C.ppl}명)`:''),v:x.v}))];
+}
 function renderTotals(){
- let stay=0,cost=0,trMin=0,carMin=0,fare=0,fuel=0,anyCar=false;
- S.pins.forEach((p,i)=>{stay+=+p.stay||0;cost+=+p.cost||0;
-  if(i<S.pins.length-1){const l=leg(p,S.pins[i+1]);if(l.mode==='car'){anyCar=true;carMin+=l.min;fuel+=l.cost}else{trMin+=l.min;fare+=l.cost}}});
- const ppl=Math.max(1,S.set.people);
- const exSum=S.extras.reduce((s,x)=>s+(+x.amt||0)*(x.pp?ppl:1),0);
- const rent=anyCar?S.set.rent*S.set.days:0,move=trMin+carMin,total=stay+move,money=cost+fare+fuel+rent+exSum;
- $('#tTime').textContent=hm(total);$('#tCost').textContent=won(money);
- const byType=S.types.map((t,k)=>({t,v:S.pins.filter(p=>p.type===k).reduce((s,p)=>s+(+p.cost||0),0)}));
- const parts=[...byType.map(x=>({c:x.t.color,v:x.v})),{c:'#8a94a0',v:fare+fuel+rent},{c:'#7b4fd6',v:exSum}];
- $('#tBar').innerHTML=money?parts.filter(x=>x.v).map(x=>`<i style="width:${x.v/money*100}%;background:${x.c}" title="${won(x.v)}"></i>`).join(''):'';
+ const C=compute();
+ $('#tTime').textContent=hm(C.total);$('#tCost').textContent=won(C.money);
+ const rows=costRows(C);
+ $('#tBar').innerHTML=C.money?rows.filter(x=>x.v).map(x=>`<i style="width:${x.v/C.money*100}%;background:${x.c}" title="${esc(x.k)} ${won(x.v)}"></i>`).join(''):'';
  const dot=c=>`<span class="dot" style="display:inline-block;background:${c};vertical-align:-2px"></span> `;
- const rows=[
-  ['출발 → 도착',`${clock(toMin(S.set.start))} → ${clock(toMin(S.set.start)+total)}`],
-  ['장소 체류시간',hm(stay)],
-  ['이동시간 (대중교통·도보 / 자차)',`${hm(trMin)} / ${hm(carMin)}`],
-  ...byType.filter(x=>x.v).map(x=>[`${dot(x.t.color)}${esc(x.t.name)} 비용`,won(x.v)]),
-  [`${dot('#8a94a0')}대중교통 요금 (${S.set.people}명)`,won(fare)],[`${dot('#8a94a0')}유류비`,won(fuel)],[`${dot('#8a94a0')}렌트비 (${S.set.days}일)`,anyCar?won(rent):'자차 구간 없음'],
-  ...S.extras.filter(x=>+x.amt).map(x=>[`${dot('#7b4fd6')}${esc(x.name||'추가 비용')}${x.pp?` (${won(x.amt)}×${ppl}명)`:''}`,won((+x.amt)*(x.pp?ppl:1))]),
-  ['<b style="color:var(--ink)">여행 최종 비용</b>',`<b>${won(money)}</b>`],[`1인당 (${ppl}명 기준)`,won(money/ppl)]];
- $('#tRows').innerHTML=rows.map(r=>`<div><span>${r[0]}</span><span>${r[1]}</span></div>`).join('');
+ const lines=[
+  ['출발 → 도착',`${clock(C.start)} → ${clock(C.end)}`],
+  ['장소 체류시간',hm(C.stay)],
+  ['이동시간 (대중교통 / 도보 / 자차)',`${hm(C.mv.transit)} / ${hm(C.mv.walk)} / ${hm(C.mv.car)}`],
+  ...rows.map(r=>[dot(r.c)+esc(r.k),won(r.v)]),
+  ['<b style="color:var(--ink)">여행 최종 비용</b>',`<b>${won(C.money)}</b>`],[`1인당 (${C.ppl}명 기준)`,won(C.money/C.ppl)]];
+ $('#tRows').innerHTML=lines.map(r=>`<div><span>${r[0]}</span><span>${r[1]}</span></div>`).join('');
 }
 const SETS=[['start','출발 시각','time'],['def','새 구간 기본 수단','sel'],['people','인원','number'],['fare','대중교통 기본요금(원)','number'],['fuel','유가(원/L)','number'],['eff','연비(km/L)','number'],['rent','렌트비(원/일)','number'],['days','렌트 일수','number']];
 function renderSettings(){
- $('#settings').innerHTML=SETS.map(([k,l,t])=>`<label>${l}${t==='sel'?`<select data-s="${k}"><option value="transit"${S.set.def==='transit'?' selected':''}>대중교통</option><option value="car"${S.set.def==='car'?' selected':''}>자차·렌트</option></select>`:`<input data-s="${k}" type="${t}" value="${esc(S.set[k])}"${t==='number'?' min="0" inputmode="decimal"':''}>`}</label>`).join('');
+ $('#settings').innerHTML=SETS.map(([k,l,t])=>`<label>${l}${t==='sel'?`<select data-s="${k}">${Object.entries(MODES).map(([m,v])=>`<option value="${m}"${S.set.def===m?' selected':''}>${v.n}</option>`).join('')}</select>`:`<input data-s="${k}" type="${t}" value="${esc(S.set[k])}"${t==='number'?' min="0" inputmode="decimal"':''}>`}</label>`).join('');
 }
 $('#settings').addEventListener('change',e=>{const k=e.target.dataset.s;if(!k)return;const v=e.target.value;S.set[k]=(k==='start'||k==='def')?v:Math.max(0,+v||0);renderAll(false);put('meta','set',S.set)});
 
@@ -516,7 +560,7 @@ $('#pins').addEventListener('change',e=>{
  if(f==='name')p.name=el.value.trim()||p.name;
  else if(f==='type')p.type=+el.value;
  else if(f==='cost'||f==='stay')p[f]=Math.max(0,+el.value||0);
- else if(f==='order'){const to=Math.min(S.pins.length,Math.max(1,+el.value||1))-1;S.pins.splice(i,1);S.pins.splice(to,0,p);S.pins.forEach((q,k)=>q.ord=k);renderAll();putMany('pin',S.pins);return}
+ else if(f==='order'){const act=route().filter(q=>q!==p),to=Math.min(act.length+1,Math.max(1,+el.value||1))-1;act.splice(to,0,p);S.pins=act.concat(S.pins.filter(q=>q.off));S.pins.forEach((q,k)=>q.ord=k);renderAll();putMany('pin',S.pins);return}
  renderAll(false);put('pin',p.id,p);
 });
 $('#pins').addEventListener('click',e=>{
@@ -524,6 +568,7 @@ $('#pins').addEventListener('click',e=>{
  if(b.dataset.leg){S.modes[b.dataset.leg]=b.dataset.m;renderAll(false);put('mode',b.dataset.leg,{m:b.dataset.m});return}
  const id=b.dataset.id,i=S.pins.findIndex(p=>p.id===id);if(i<0)return;
  if(b.dataset.a==='del'){S.pins.splice(i,1);renderAll();del('pin',id);toast('깃발을 지웠어요')}
+ if(b.dataset.a==='off'){const p=S.pins[i];p.off=!p.off;if(!p.off){p.ord=Math.max(0,...route().map(q=>q.ord))+1;S.pins.sort((a,b)=>(!!a.off-!!b.off)||byOrd(a,b))}renderAll();put('pin',p.id,p);toast(p.off?'동선에서 제외했어요 (지도에는 회색으로 남아요)':'동선 맨 끝에 다시 넣었어요');return}
  if(b.dataset.a==='go'){sel=id;M.fly(S.pins[i].lat,S.pins[i].lng,Math.max(M.zoom(),16));renderAll(false)}
 });
 $('#fit').addEventListener('click',()=>{if(S.pins.length)M.fit(S.pins.map(p=>[p.lat,p.lng]))});
@@ -617,6 +662,115 @@ $('#imp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)re
 let resetArm=0;
 $('#reset').addEventListener('click',e=>{if(Date.now()-resetArm>3000){resetArm=Date.now();e.target.textContent='한 번 더 누르면 초기화';setTimeout(()=>e.target.textContent='전체 초기화',3000);return}
  const v=S.view;S=structuredClone(DEF);S.view=v;sel=null;renderTypes();renderSettings();renderAll();syncAll();e.target.textContent='전체 초기화';toast('초기화했어요')});
+
+/* ================= summary & capture ================= */
+const LSTYLE={transit:{c:'#1d6fe0',d:[14,10],w:6},walk:{c:'#2a9d5c',d:[3,9],w:6},car:{c:'#16191d',d:[],w:7}};
+function fit(ctx,t,w){t=String(t);if(ctx.measureText(t).width<=w)return t;while(t.length>1&&ctx.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'}
+async function drawSummary(){
+ const C=compute(),cv=$('#sumc'),W=1080,P=56,F='"Noto Sans KR",sans-serif';
+ try{await Promise.all([document.fonts.load(`800 40px ${F}`),document.fonts.load(`400 24px ${F}`),document.fonts.load(`600 24px ${F}`)])}catch(e){}
+ const rows=costRows(C);
+ const mapH=C.R.length?520:0;
+ const H=150+190+(mapH?mapH+40:0)+80+C.stops.length*104+C.legs.length*58+90+rows.length*48+170+60;
+ cv.width=W;cv.height=H;
+ const x=cv.getContext('2d');
+ x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
+ const T=(t,X,Y,sz,wt,col,al)=>{x.font=`${wt} ${sz}px ${F}`;x.fillStyle=col;x.textAlign=al||'left';x.fillText(t,X,Y)};
+ // header band
+ x.fillStyle='#1d6fe0';x.fillRect(0,0,W,150);
+ T('여행 동선 요약',P,72,44,800,'#ffffff');
+ T(`${C.R.length}곳 · ${clock(C.start)} 출발 → ${clock(C.end)} 도착 · ${C.ppl}명`,P,116,24,400,'#dbe8ff');
+ let y=150;
+ // totals
+ const box=(X,lab,val,sub)=>{x.fillStyle='#f2f4f6';x.beginPath();x.roundRect(X,y+30,(W-P*2-24)/2,140,18);x.fill();T(lab,X+28,y+76,22,400,'#5f6873');T(val,X+28,y+128,44,800,'#16191d');if(sub)T(sub,X+28,y+160,20,400,'#5f6873')};
+ box(P,'총 소요시간',hm(C.total),`체류 ${hm(C.stay)} · 이동 ${hm(C.move)}`);
+ box(P+(W-P*2-24)/2+24,'총 비용',won(C.money),`1인당 ${won(C.money/C.ppl)}`);
+ y+=190;
+ // route sketch
+ if(mapH){
+  const bx=P,by=y+20,bw=W-P*2,bh=mapH;
+  x.fillStyle='#eef3f8';x.beginPath();x.roundRect(bx,by,bw,bh,18);x.fill();
+  const pts=[];C.R.forEach(p=>pts.push([p.lat,p.lng]));C.legs.forEach(l=>{if(l.mode==='car'&&l.geo)l.geo.forEach(g=>pts.push(g))});
+  const lat0=pts.reduce((s,p)=>s+p[0],0)/pts.length,cs=Math.cos(lat0*Math.PI/180);
+  const xs=pts.map(p=>p[1]*cs),ys=pts.map(p=>-p[0]);
+  const mnx=Math.min(...xs),mxx=Math.max(...xs),mny=Math.min(...ys),mxy=Math.max(...ys);
+  const pad=70,sc=Math.min((bw-pad*2)/Math.max(mxx-mnx,1e-6),(bh-pad*2)/Math.max(mxy-mny,1e-6));
+  const ox=bx+bw/2-((mnx+mxx)/2)*sc,oy=by+bh/2-((mny+mxy)/2)*sc;
+  const pr=(la,ln)=>[ln*cs*sc+ox,-la*sc+oy];
+  x.save();x.beginPath();x.roundRect(bx,by,bw,bh,18);x.clip();
+  C.legs.forEach((l,i)=>{
+   const a=C.R[i],b=C.R[i+1],st=LSTYLE[l.mode];
+   const line=l.mode==='car'&&l.geo?l.geo:[[a.lat,a.lng],[b.lat,b.lng]];
+   x.strokeStyle=st.c;x.lineWidth=st.w;x.setLineDash(st.d);x.lineCap='round';x.lineJoin='round';
+   x.beginPath();line.forEach((g,k)=>{const q=pr(g[0],g[1]);k?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1])});x.stroke();
+   const m=line[Math.floor(line.length/2)],mm=line.length>2?pr(m[0],m[1]):(()=>{const p1=pr(a.lat,a.lng),p2=pr(b.lat,b.lng);return [(p1[0]+p2[0])/2,(p1[1]+p2[1])/2]})();
+   x.setLineDash([]);const lab=`${MODES[l.mode].s} ${hm(l.min)}`;x.font=`600 19px ${F}`;const lw=x.measureText(lab).width+20;
+   x.fillStyle='#16191d';x.beginPath();x.roundRect(mm[0]-lw/2,mm[1]-16,lw,32,16);x.fill();T(lab,mm[0],mm[1]+7,19,600,'#ffffff','center');
+  });
+  x.setLineDash([]);
+  C.R.forEach((p,i)=>{
+   const q=pr(p.lat,p.lng),c=typeOf(p).color;
+   x.font=`600 21px ${F}`;const nm=fit(x,p.name,220),nw=x.measureText(nm).width+20;
+   x.fillStyle='rgba(255,255,255,.95)';x.beginPath();x.roundRect(q[0]+26,q[1]-18,nw,36,10);x.fill();
+   T(nm,q[0]+36,q[1]+8,21,600,'#16191d');
+   x.fillStyle=c;x.beginPath();x.arc(q[0],q[1],22,0,7);x.fill();x.lineWidth=4;x.strokeStyle='#ffffff';x.stroke();
+   T(String(i+1),q[0],q[1]+8,22,800,'#ffffff','center');
+  });
+  x.restore();
+  y+=mapH+40;
+ }
+ // timeline
+ T('일정',P,y+50,30,800,'#16191d');y+=80;
+ C.stops.forEach((s,i)=>{
+  const p=s.p,c=typeOf(p).color;
+  T(clock(s.arr),P,y+40,24,600,'#16191d');
+  x.fillStyle=c;x.beginPath();x.arc(P+130,y+32,20,0,7);x.fill();T(String(i+1),P+130,y+40,20,800,'#ffffff','center');
+  x.font=`800 28px ${F}`;T(fit(x,p.name,W-P-180-200),P+170,y+42,28,800,'#16191d');
+  T(won(+p.cost||0),W-P,y+42,26,600,'#16191d','right');
+  T(`${typeOf(p).name} · ${hm(+p.stay||0)} 머무름 · ${clock(s.dep)} 출발`,P+170,y+76,21,400,'#5f6873');
+  y+=104;
+  if(i<C.legs.length){const l=C.legs[i],st=LSTYLE[l.mode];
+   x.strokeStyle=st.c;x.lineWidth=5;x.setLineDash(st.d);x.beginPath();x.moveTo(P+130,y-30);x.lineTo(P+130,y+40);x.stroke();x.setLineDash([]);
+   T(`${MODES[l.mode].n} ${hm(l.min)} · ${l.km.toFixed(1)}km${l.cost?' · '+won(l.cost):''}${l.fix?'':' (추정)'}`,P+170,y+14,21,600,st.c);
+   y+=58}
+ });
+ // costs
+ y+=20;T('비용 내역',P,y+50,30,800,'#16191d');y+=90;
+ rows.forEach(r=>{x.fillStyle=r.c;x.beginPath();x.arc(P+9,y-8,9,0,7);x.fill();x.font=`400 23px ${F}`;T(fit(x,r.k,W-P*2-260),P+30,y,23,400,'#16191d');T(won(r.v),W-P,y,23,600,'#16191d','right');
+  x.fillStyle='#e6e9ed';x.fillRect(P,y+18,W-P*2,2);y+=48});
+ y+=20;x.fillStyle='#16191d';x.beginPath();x.roundRect(P,y,W-P*2,120,18);x.fill();
+ T('여행 최종 비용',P+30,y+52,24,400,'#c9d1da');T(won(C.money),P+30,y+98,40,800,'#ffffff');
+ T(`1인당 ${won(C.money/C.ppl)}`,W-P-30,y+98,26,600,'#ffffff','right');
+ y+=170;T('이동시간·요금은 직접 입력하지 않은 구간은 추정치입니다',W/2,y,18,400,'#8a94a0','center');
+}
+function summaryText(){
+ const C=compute();
+ let t=`[여행 동선] ${C.R.length}곳 · ${clock(C.start)}→${clock(C.end)}\n총 소요 ${hm(C.total)} · 총 비용 ${won(C.money)} (1인당 ${won(C.money/C.ppl)})\n\n`;
+ C.stops.forEach((s,i)=>{t+=`${i+1}. ${clock(s.arr)} ${s.p.name} (${hm(+s.p.stay||0)}${+s.p.cost?', '+won(s.p.cost):''})\n`;
+  if(i<C.legs.length){const l=C.legs[i];t+=`   ↓ ${MODES[l.mode].n} ${hm(l.min)}${l.cost?', '+won(l.cost):''}\n`}});
+ t+='\n[비용]\n'+costRows(C).map(r=>`- ${r.k}: ${won(r.v)}`).join('\n');
+ if(plan)t+=`\n\n함께 보기: ${location.origin}${location.pathname}#plan-${plan}`;
+ return t;
+}
+const sumBlob=()=>new Promise(r=>$('#sumc').toBlob(r,'image/png'));
+$('#sumopen').addEventListener('click',async()=>{if(!route().length){toast('동선에 장소를 먼저 추가해 주세요');return}$('#sum').hidden=false;await drawSummary()});
+$('#sumx').addEventListener('click',()=>$('#sum').hidden=true);
+$('#sum').addEventListener('click',e=>{if(e.target.id==='sum')$('#sum').hidden=true});
+$('#sumsave').addEventListener('click',async()=>{const b=await sumBlob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='여행동선.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000);toast('이미지를 저장했어요')});
+$('#sumshare').addEventListener('click',async()=>{try{const b=await sumBlob(),f=new File([b],'여행동선.png',{type:'image/png'});
+ if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:'여행 동선',text:summaryText()});
+ else{await navigator.clipboard.writeText(summaryText());toast('이 브라우저는 이미지 공유를 지원하지 않아 요약 텍스트를 복사했어요')}}catch(e){if(e&&e.name!=='AbortError')toast('공유하지 못했어요')}});
+$('#sumtext').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(summaryText());toast('요약 텍스트를 복사했어요')}catch(e){toast('복사하지 못했어요')}});
+
+/* bulk mode */
+$('#bulk').addEventListener('click',e=>{
+ const b=e.target.closest('[data-bm]');if(!b)return;const m=b.dataset.bm,R=route(),keys=[];
+ for(let i=0;i<R.length-1;i++)keys.push(mk(R[i],R[i+1]));
+ if(!keys.length){toast('구간이 아직 없어요');return}
+ if(m==='auto'){keys.forEach(k=>{if(S.modes[k]){delete S.modes[k];del('mode',k)}})}
+ else{keys.forEach(k=>S.modes[k]=m);putMany('mode',keys.map(k=>({id:k,m})))}
+ renderAll(false);toast(m==='auto'?'모든 구간을 자동(가까우면 도보)으로 바꿨어요':`모든 구간을 ${MODES[m].n}(으)로 바꿨어요`);
+});
 
 /* ================= realtime share ================= */
 let sb=null,ch=null,pendingUI=false,sstate='';
