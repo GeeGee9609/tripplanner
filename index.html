@@ -89,6 +89,9 @@ h1 small.kk{background:#fee500;color:#191600}
 .dayh label{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:4px;flex:none}.dayh input{width:auto;padding:4px 6px}
 .pf.four{grid-template-columns:repeat(4,minmax(0,1fr))}.pf select{padding:7px 4px}
 .empty.small{padding:12px;font-size:13px}
+textarea.memo{display:block;width:100%;margin-top:8px;font:16px/1.45 "Noto Sans KR",system-ui,sans-serif;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 9px;resize:vertical;min-height:36px}
+textarea.memo:focus{outline:2px solid var(--acc);outline-offset:1px}
+textarea.memo.big{min-height:96px;margin-top:0}
 .bulk{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-2px 0 12px;font-size:13px;color:var(--mut)}
 .bulk span{margin-right:2px}
 #pins .pin-card+.pin-card{margin-top:8px}
@@ -147,6 +150,10 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
   <h2>추가 비용 <span>항공권·입장권·보험 등</span></h2>
   <div id="extras"></div>
   <div class="presets" id="exPre"></div>
+</section>
+<section>
+  <h2>여행 메모 <span>준비물, 예약 정보, 할 일 등</span></h2>
+  <textarea id="tripmemo" class="memo big" rows="4" maxlength="3000" placeholder="함께 보는 사람 모두에게 보이는 메모예요" aria-label="여행 메모"></textarea>
 </section>
 <section>
   <h2>합계 <span><button type="button" class="pri" id="sumopen">요약·캡처 보기</button></span></h2>
@@ -240,12 +247,12 @@ let SKEY=plan?KEY+':'+plan:KEY;
 const rid=(n=12)=>{const c='abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',a=crypto.getRandomValues(new Uint8Array(n));return Array.from(a,x=>c[x%c.length]).join('')};
 
 const DEF={types:[{name:'식당',color:'#e63946'},{name:'관광',color:'#1d6fe0'},{name:'숙소',color:'#2a9d5c'},{name:'카페',color:'#e8a400'}],
- pins:[],extras:[],modes:{},ovr:{},days:{n:1,starts:{}},cache:{},nid:1,view:[37.5665,126.978,12],
+ pins:[],extras:[],modes:{},ovr:{},days:{n:1,starts:{}},memo:'',cache:{},nid:1,view:[37.5665,126.978,12],
  set:{start:'09:00',def:'transit',people:1,fare:1500,fuel:1700,eff:12,rent:60000,days:1}};
 let S;
 try{S=JSON.parse(localStorage.getItem(SKEY))}catch(e){}
 if(!S||!S.pins)S=structuredClone(DEF);
-S.set={...DEF.set,...S.set};S.cache=S.cache||{};S.modes=S.modes||{};S.extras=S.extras||[];S.ovr=S.ovr||{};S.days=S.days||{n:1,starts:{}};S.days.starts=S.days.starts||{};
+S.set={...DEF.set,...S.set};S.cache=S.cache||{};S.modes=S.modes||{};S.extras=S.extras||[];S.ovr=S.ovr||{};S.days=S.days||{n:1,starts:{}};S.days.starts=S.days.starts||{};S.memo=S.memo||'';
 const norm=()=>{S.pins.forEach((p,i)=>{p.id=String(p.id);if(p.ord==null)p.ord=i});S.extras.forEach(x=>x.id=String(x.id))};norm();
 const byOrd=(a,b)=>(a.ord-b.ord)||(a.id<b.id?-1:1);
 const save=()=>{try{localStorage.setItem(SKEY,JSON.stringify(S))}catch(e){}};
@@ -510,6 +517,7 @@ function card(p,i,n,st){
     <label>일차<select data-id="${p.id}" data-f="day">${Array.from({length:N},(_,k)=>`<option value="${k+1}"${k+1===d?' selected':''}>${k+1}일차</option>`).join('')}</select></label>
     ${p.off?'<span></span>':`<label>순서<input type="number" inputmode="numeric" min="1" max="${n}" data-id="${p.id}" data-f="order" value="${i+1}"></label>`}
    </div>
+   <textarea class="memo" rows="${p.memo?2:1}" maxlength="1000" data-id="${p.id}" data-f="memo" placeholder="메모 (예약번호, 추천 메뉴, 주의사항…)" aria-label="장소 메모">${esc(p.memo||'')}</textarea>
    <div class="clock">${st?`도착 ${clock(st.arr)} → 출발 ${clock(st.dep)}`:'동선에서 제외됨 · 시간·비용 합계에 들어가지 않아요'}${u?` · <a href="${esc(u)}" target="_blank" rel="noopener">카카오맵 장소 정보</a>`:''}
     <button type="button" class="offb" data-id="${p.id}" data-a="off">${p.off?'동선에 다시 넣기':'동선에서 제외'}</button></div></div>`;
 }
@@ -587,9 +595,11 @@ $('#extras').addEventListener('change',e=>{const el=e.target,x=S.extras.find(v=>
  if(el.dataset.x==='name')x.name=el.value.trim();else if(el.dataset.x==='amt')x.amt=Math.max(0,+el.value||0);else if(el.dataset.x==='pp')x.pp=el.checked;renderTotals();save();put('extra',x.id,x)});
 $('#extras').addEventListener('click',e=>{const b=e.target.closest('[data-x=del]');if(!b)return;S.extras=S.extras.filter(v=>v.id!=b.dataset.xid);renderExtras();renderTotals();save();del('extra',b.dataset.xid)});
 
+function renderMemo(){const t=$('#tripmemo');if(document.activeElement!==t)t.value=S.memo||''}
+$('#tripmemo').addEventListener('change',e=>{S.memo=e.target.value.slice(0,3000);save();put('meta','memo',{t:S.memo})});
 function renderAll(route=true){
  if(!M)return;
- renderPalette();renderMap();renderList();renderExtras();renderTotals();save();
+ renderPalette();renderMap();renderList();renderExtras();renderMemo();renderTotals();save();
  if(route)fetchRoutes();
 }
 
@@ -603,6 +613,7 @@ $('#pins').addEventListener('change',e=>{
  const i=S.pins.findIndex(p=>p.id===id),p=S.pins[i];if(!p)return;
  sel=id;
  if(f==='name')p.name=el.value.trim()||p.name;
+ else if(f==='memo')p.memo=el.value.slice(0,1000);
  else if(f==='type')p.type=+el.value;
  else if(f==='cost'||f==='stay')p[f]=Math.max(0,+el.value||0);
  else if(f==='order'){const act=route(dayOf(p)).filter(q=>q!==p),to=Math.min(act.length+1,Math.max(1,+el.value||1))-1;act.splice(to,0,p);act.forEach((q,k)=>q.ord=k);S.pins.sort(byOrd);renderAll();putMany('pin',act);return}
@@ -702,15 +713,17 @@ $('#results').addEventListener('click',e=>{
 document.addEventListener('click',e=>{const b=e.target.closest('.addfrom');if(!b)return;const x=found[+b.dataset.r];if(!x)return;addPin(+b.dataset.k,{lat:x.lat,lng:x.lng},x.name,x.url);M.close()});
 
 /* ================= import / export / reset ================= */
-$('#exp').addEventListener('click',()=>{const d={types:S.types,pins:S.pins,extras:S.extras,modes:S.modes,ovr:S.ovr,days:S.days,set:S.set};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));a.download='trip-plan.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)});
+$('#exp').addEventListener('click',()=>{const d={types:S.types,pins:S.pins,extras:S.extras,modes:S.modes,ovr:S.ovr,days:S.days,memo:S.memo,set:S.set};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));a.download='trip-plan.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)});
 $('#impb').addEventListener('click',()=>$('#imp').click());
-$('#imp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.pins))throw 0;S.types=d.types||S.types;S.pins=d.pins;S.extras=d.extras||[];S.modes=d.modes||{};S.ovr=d.ovr||{};S.days=d.days||{n:1,starts:{}};S.days.starts=S.days.starts||{};S.set={...S.set,...d.set};norm();renderTypes();renderSettings();renderAll();syncAll();$('#fit').click();toast('불러왔어요')}catch(err){toast('파일을 읽지 못했어요')}e.target.value=''});
+$('#imp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.pins))throw 0;S.types=d.types||S.types;S.pins=d.pins;S.extras=d.extras||[];S.modes=d.modes||{};S.ovr=d.ovr||{};S.days=d.days||{n:1,starts:{}};S.days.starts=S.days.starts||{};S.memo=d.memo||'';S.set={...S.set,...d.set};norm();renderTypes();renderSettings();renderAll();syncAll();$('#fit').click();toast('불러왔어요')}catch(err){toast('파일을 읽지 못했어요')}e.target.value=''});
 let resetArm=0;
 $('#reset').addEventListener('click',e=>{if(Date.now()-resetArm>3000){resetArm=Date.now();e.target.textContent='한 번 더 누르면 초기화';setTimeout(()=>e.target.textContent='전체 초기화',3000);return}
  const v=S.view;S=structuredClone(DEF);S.view=v;sel=null;renderTypes();renderSettings();renderAll();syncAll();e.target.textContent='전체 초기화';toast('초기화했어요')});
 
 /* ================= summary & capture ================= */
 const LSTYLE={transit:{c:'#1d6fe0',d:[14,10],w:6},walk:{c:'#2a9d5c',d:[3,9],w:6},car:{c:'#16191d',d:[],w:7}};
+function wrap(ctx,t,w,max){const out=[];String(t||'').split('\n').forEach(par=>{let line='';for(const ch of par){if(ctx.measureText(line+ch).width>w&&line){out.push(line);line=ch}else line+=ch}out.push(line)});
+ const L=out.filter((l,i)=>l.trim()||i<out.length-1);if(L.length>max){L.length=max;L[max-1]=fit(ctx,L[max-1]+'…',w)}return L}
 function fit(ctx,t,w){t=String(t);if(ctx.measureText(t).width<=w)return t;while(t.length>1&&ctx.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'}
 async function drawSummary(){
  const C=compute(),cv=$('#sumc'),W=1080,P=56,F='"Noto Sans KR",sans-serif';
@@ -718,7 +731,10 @@ async function drawSummary(){
  const rows=costRows(C);
  const mapH=C.R.length?520:0;
  const DD=C.days.filter(D=>D.R.length);
- const H=150+190+(mapH?mapH+40:0)+80+DD.length*76+C.stops.length*104+C.legs.length*58+90+rows.length*48+170+60;
+ const x0=cv.getContext('2d');x0.font=`400 21px ${F}`;
+ const mW=W-P-170-P;C.stops.forEach(s=>s.ml=s.p.memo?wrap(x0,s.p.memo,mW-30,3):[]);
+ x0.font=`400 23px ${F}`;const tml=S.memo&&S.memo.trim()?wrap(x0,S.memo.trim(),W-P*2-48,14):[];
+ const H=150+190+(mapH?mapH+40:0)+80+DD.length*76+C.stops.length*104+C.stops.reduce((a,s)=>a+(s.ml.length?s.ml.length*30+20:0),0)+C.legs.length*58+90+rows.length*48+170+(tml.length?tml.length*34+130:0)+60;
  cv.width=W;cv.height=H;
  const x=cv.getContext('2d');
  x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
@@ -782,6 +798,8 @@ async function drawSummary(){
    T(won(+p.cost||0),W-P,y+42,26,600,'#16191d','right');
    T(`${typeOf(p).name} · ${hm(+p.stay||0)} 머무름 · ${clock(s.dep)} 출발`,P+170,y+76,21,400,'#5f6873');
    y+=104;
+   if(s.ml.length){const mh=s.ml.length*30+12;x.fillStyle='#fff7d6';x.beginPath();x.roundRect(P+170,y-14,mW,mh,10);x.fill();
+    s.ml.forEach((l,k)=>T(l,P+182,y+12+k*30,21,400,'#5a4a00'));y+=mh+8}
    if(i<D.legs.length){const l=D.legs[i],st=LSTYLE[l.mode];
     x.strokeStyle=st.c;x.lineWidth=5;x.setLineDash(st.d);x.beginPath();x.moveTo(P+130,y-30);x.lineTo(P+130,y+40);x.stroke();x.setLineDash([]);
     T(`${MODES[l.mode].n} ${hm(l.min)} · ${l.km.toFixed(1)}km${l.cost?' · '+won(l.cost):''}${l.fix?'':' (추정)'}`,P+170,y+14,21,600,st.c);
@@ -795,14 +813,18 @@ async function drawSummary(){
  y+=20;x.fillStyle='#16191d';x.beginPath();x.roundRect(P,y,W-P*2,120,18);x.fill();
  T('여행 최종 비용',P+30,y+52,24,400,'#c9d1da');T(won(C.money),P+30,y+98,40,800,'#ffffff');
  T(`1인당 ${won(C.money/C.ppl)}`,W-P-30,y+98,26,600,'#ffffff','right');
- y+=170;T('이동시간·요금은 직접 입력하지 않은 구간은 추정치입니다',W/2,y,18,400,'#8a94a0','center');
+ y+=170;
+ if(tml.length){T('여행 메모',P,y+10,30,800,'#16191d');y+=40;const mh=tml.length*34+28;x.fillStyle='#fff7d6';x.beginPath();x.roundRect(P,y,W-P*2,mh,14);x.fill();
+  tml.forEach((l,k)=>T(l,P+24,y+40+k*34,23,400,'#3d3200'));y+=mh+60}
+ T('이동시간·요금은 직접 입력하지 않은 구간은 추정치입니다',W/2,y,18,400,'#8a94a0','center');
 }
 function summaryText(){
  const C=compute(),DD=C.days.filter(D=>D.R.length);
  let t=`[여행 동선] ${DD.length>1?DD.length+'일 · ':''}${C.R.length}곳\n총 소요 ${hm(C.total)} · 총 비용 ${won(C.money)} (1인당 ${won(C.money/C.ppl)})\n`;
  DD.forEach(D=>{t+=`\n■ ${D.d}일차 ${clock(D.start)}→${clock(D.end)}\n`;
-  D.stops.forEach((s,i)=>{t+=`${lab(D.d,i)}. ${clock(s.arr)} ${s.p.name} (${hm(+s.p.stay||0)}${+s.p.cost?', '+won(s.p.cost):''})\n`;
+  D.stops.forEach((s,i)=>{t+=`${lab(D.d,i)}. ${clock(s.arr)} ${s.p.name} (${hm(+s.p.stay||0)}${+s.p.cost?', '+won(s.p.cost):''})\n`;if(s.p.memo&&s.p.memo.trim())t+=`   메모: ${s.p.memo.trim().replace(/\n/g,' / ')}\n`;
    if(i<D.legs.length){const l=D.legs[i];t+=`   ↓ ${MODES[l.mode].n} ${hm(l.min)}${l.cost?', '+won(l.cost):''}\n`}})});
+ if(S.memo&&S.memo.trim())t+=`\n[여행 메모]\n${S.memo.trim()}\n`;
  t+='\n[비용]\n'+costRows(C).map(r=>`- ${r.k}: ${won(r.v)}`).join('\n');
  if(plan)t+=`\n\n함께 보기: ${location.origin}${location.pathname}#plan-${plan}`;
  return t;
@@ -838,7 +860,7 @@ async function put(kind,id,data){if(!plan||!sb)return;const {error}=await sb.fro
 async function putMany(kind,list){if(!plan||!sb)return;const {error}=await sb.from('trip_items').upsert(list.map(x=>row(kind,x.id,x)));if(error){setStat('err');return}list.forEach(x=>bcast({kind,id:String(x.id),data:x}))}
 async function del(kind,id){if(!plan||!sb)return;const {error}=await sb.from('trip_items').delete().match({plan_id:plan,kind,item_id:String(id)});if(error){setStat('err');return}bcast({kind,id:String(id),data:null})}
 function allRows(){const r=[];S.pins.forEach(p=>r.push(row('pin',p.id,p)));S.extras.forEach(x=>r.push(row('extra',x.id,x)));
- r.push(row('meta','types',S.types),row('meta','set',S.set),row('meta','days',S.days));Object.entries(S.modes).forEach(([k,v])=>r.push(row('mode',k,{m:v})));Object.entries(S.ovr).forEach(([k,v])=>r.push(row('ovr',k,v)));return r}
+ r.push(row('meta','types',S.types),row('meta','set',S.set),row('meta','days',S.days),row('meta','memo',{t:S.memo||''}));Object.entries(S.modes).forEach(([k,v])=>r.push(row('mode',k,{m:v})));Object.entries(S.ovr).forEach(([k,v])=>r.push(row('ovr',k,v)));return r}
 async function syncAll(){if(!plan||!sb)return;
  let {error}=await sb.from('trip_items').delete().eq('plan_id',plan);
  if(!error)({error}=await sb.from('trip_items').upsert(allRows()));
@@ -849,12 +871,12 @@ function applyOne(kind,id,d){
  else if(kind==='extra'){const i=S.extras.findIndex(x=>x.id===id);if(d==null){if(i>=0)S.extras.splice(i,1)}else{const x={...d,id};if(i>=0)S.extras[i]=x;else S.extras.push(x)}}
  else if(kind==='mode'){if(d==null)delete S.modes[id];else S.modes[id]=d.m}
  else if(kind==='ovr'){if(d==null)delete S.ovr[id];else S.ovr[id]=d}
- else if(kind==='meta'&&d){if(id==='days')S.days={n:Math.max(1,+d.n||1),starts:d.starts||{}};if(id==='types'&&Array.isArray(d)&&d.length===4)S.types=d;if(id==='set')S.set={...DEF.set,...d}}
+ else if(kind==='meta'&&d){if(id==='days')S.days={n:Math.max(1,+d.n||1),starts:d.starts||{}};if(id==='memo')S.memo=String(d.t||'');if(id==='types'&&Array.isArray(d)&&d.length===4)S.types=d;if(id==='set')S.set={...DEF.set,...d}}
 }
 async function pull(){if(!plan||!sb)return;
  const {data,error}=await sb.from('trip_items').select('kind,item_id,data').eq('plan_id',plan);
  if(error){setStat('err');return}
- S.pins=[];S.extras=[];S.modes={};S.ovr={};S.days={n:1,starts:{}};
+ S.pins=[];S.extras=[];S.modes={};S.ovr={};S.days={n:1,starts:{}};S.memo='';
  data.forEach(r=>applyOne(r.kind,r.item_id,r.data));norm();S.pins.sort(byOrd);
  if(sel&&!S.pins.some(p=>p.id===sel))sel=null;
  remoteRender();
@@ -863,7 +885,7 @@ function remoteRender(){
  renderPalette();renderMap();renderTotals();save();
  const a=document.activeElement;
  if(a&&a.matches&&a.matches('#side input,#side select')&&a.id!=='q'){pendingUI=true;return}
- pendingUI=false;renderTypes();renderSettings();renderList();renderExtras();fetchRoutes();
+ pendingUI=false;renderTypes();renderSettings();renderList();renderExtras();renderMemo();fetchRoutes();
 }
 $('#side').addEventListener('focusout',()=>setTimeout(()=>{if(pendingUI)remoteRender()},0));
 function connect(){
