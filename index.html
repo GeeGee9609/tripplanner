@@ -89,6 +89,9 @@ h1 small.kk{background:#fee500;color:#191600}
 .dayh label{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:4px;flex:none}.dayh input{width:auto;padding:4px 6px}
 .pf.four{grid-template-columns:repeat(4,minmax(0,1fr))}.pf select{padding:7px 4px}
 .empty.small{padding:12px;font-size:13px}
+.rentbox{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.rentbox label{font-size:12px;color:var(--mut)}.rentbox .note{grid-column:1/-1;margin:0;padding:0}
+@media(max-width:420px){.rentbox{grid-template-columns:repeat(2,minmax(0,1fr))}}
 textarea.memo{display:block;width:100%;margin-top:8px;font:16px/1.45 "Noto Sans KR",system-ui,sans-serif;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 9px;resize:vertical;min-height:36px}
 textarea.memo:focus{outline:2px solid var(--acc);outline-offset:1px}
 textarea.memo.big{min-height:96px;margin-top:0}
@@ -163,6 +166,13 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
   </div>
   <div class="bar" id="tBar"></div>
   <div class="rows" id="tRows"></div>
+  <div class="rentbox" id="rentbox">
+    <label>렌트비 (원/일)<input type="number" inputmode="numeric" min="0" step="1000" data-r="rent" placeholder="예: 60000"></label>
+    <label>렌트 일수<input type="number" inputmode="numeric" min="0" step="1" data-r="days"></label>
+    <label>유가 (원/L)<input type="number" inputmode="numeric" min="0" step="10" data-r="fuel"></label>
+    <label>연비 (km/L)<input type="number" inputmode="decimal" min="0" step="0.5" data-r="eff"></label>
+    <p class="note" id="rentnote"></p>
+  </div>
   <p class="note">이동시간·요금은 추정치예요. 자차는 OSRM 도로 경로에 교통 여유 20%와 주차 5분을 더했고, 대중교통은 거리 기준으로 추정했어요. 정확한 시간은 구간마다 있는 카카오맵 링크에서 확인하세요.</p>
 </section>
 <section>
@@ -248,7 +258,7 @@ const rid=(n=12)=>{const c='abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ234
 
 const DEF={types:[{name:'식당',color:'#e63946'},{name:'관광',color:'#1d6fe0'},{name:'숙소',color:'#2a9d5c'},{name:'카페',color:'#e8a400'}],
  pins:[],extras:[],modes:{},ovr:{},days:{n:1,starts:{}},memo:'',cache:{},nid:1,view:[37.5665,126.978,12],
- set:{start:'09:00',def:'transit',people:1,fare:1500,fuel:1700,eff:12,rent:60000,days:1}};
+ set:{start:'09:00',def:'transit',people:1,fare:1500,fuel:1700,eff:12,rent:0,days:1}};
 let S;
 try{S=JSON.parse(localStorage.getItem(SKEY))}catch(e){}
 if(!S||!S.pins)S=structuredClone(DEF);
@@ -597,9 +607,14 @@ $('#extras').addEventListener('click',e=>{const b=e.target.closest('[data-x=del]
 
 function renderMemo(){const t=$('#tripmemo');if(document.activeElement!==t)t.value=S.memo||''}
 $('#tripmemo').addEventListener('change',e=>{S.memo=e.target.value.slice(0,3000);save();put('meta','memo',{t:S.memo})});
+function renderRent(){
+ document.querySelectorAll('#rentbox [data-r]').forEach(el=>{if(document.activeElement!==el)el.value=S.set[el.dataset.r]??''});
+ const C=compute();$('#rentnote').textContent=C.anyCar?`합계에 포함됨 · 렌트비 ${won(C.rent)} · 유류비 ${won(C.fuel)}`:'자차·렌트 구간이 생기면 이 금액이 합계에 들어가요';
+}
+$('#rentbox').addEventListener('change',e=>{const k=e.target.dataset.r;if(!k)return;S.set[k]=Math.max(0,+e.target.value||0);renderSettings();renderAll(false);put('meta','set',S.set)});
 function renderAll(route=true){
  if(!M)return;
- renderPalette();renderMap();renderList();renderExtras();renderMemo();renderTotals();save();
+ renderPalette();renderMap();renderList();renderExtras();renderMemo();renderTotals();renderRent();save();
  if(route)fetchRoutes();
 }
 
@@ -882,7 +897,7 @@ async function pull(){if(!plan||!sb)return;
  remoteRender();
 }
 function remoteRender(){
- renderPalette();renderMap();renderTotals();save();
+ renderPalette();renderMap();renderTotals();renderRent();save();
  const a=document.activeElement;
  if(a&&a.matches&&a.matches('#side input,#side select')&&a.id!=='q'){pendingUI=true;return}
  pendingUI=false;renderTypes();renderSettings();renderList();renderExtras();renderMemo();fetchRoutes();
