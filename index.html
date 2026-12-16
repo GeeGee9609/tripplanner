@@ -220,17 +220,6 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 </section>
 <section>
   <details>
-    <summary>버스·지하철 노선 검색 (선택 · ODsay 키 필요)</summary>
-    <ol class="note" style="padding-left:18px;margin:6px 0">
-      <li><a href="https://lab.odsay.com" target="_blank" rel="noopener">ODsay LAB</a>에 가입하고 애플리케이션을 등록해요.</li>
-      <li>플랫폼을 <b>Web</b>으로 고르고 URI에 <code id="odsorigin"></code>를 등록해요.</li>
-      <li>발급된 API 키를 붙여넣고 저장하세요.</li>
-    </ol>
-    <form class="srow" id="odsform"><input id="odskey" placeholder="ODsay API 키" autocomplete="off"><button class="pri" type="submit">저장</button></form>
-  </details>
-</section>
-<section>
-  <details>
     <summary>계산 설정</summary>
     <div class="set" id="settings"></div>
   </details>
@@ -952,9 +941,9 @@ $('#bulk').addEventListener('click',e=>{
 });
 
 /* ================= transit lines (ODsay) ================= */
-const ODS_DEFAULT='';
+const ODS_DEFAULT='DUi/aWpR8unQprUzMzTwJSpI2o77GQnatuNl6J8ZNk8';
 const ODK=KEY+'-odsay';
-const odsKey=()=>{try{return localStorage.getItem(ODK)||ODS_DEFAULT}catch(e){return ODS_DEFAULT}};
+const odsKey=()=>ODS_DEFAULT;
 const SUBC={1:'#0052A4',2:'#00A84D',3:'#EF7C1C',4:'#00A5DE',5:'#996CAC',6:'#CD7C2F',7:'#747F00',8:'#E6186C',9:'#BDB092',100:'#F5A200',101:'#0090D2',104:'#77C4A3',107:'#81A914',108:'#B7C452',109:'#D4003B',113:'#0065B3',116:'#FDA600'};
 const busColor=t=>({11:'#3D5BAB',12:'#5BB025',13:'#E3A700',14:'#E60012',15:'#E60012',10:'#8B5A2B',4:'#E60012',2:'#5BB025',1:'#3D5BAB'}[t]||'#3D5BAB');
 const shortSub=n=>String(n||'지하철').replace(/^수도권\s*/,'').replace(/^(서울|부산|대구|광주|대전)\s+/,'');
@@ -1005,7 +994,6 @@ async function openLines(key){
  const pr=pairByKey(key);if(!pr)return;const [a,b]=pr;tsLeg=key;
  $('#tsTitle').textContent=`${a.name} → ${b.name}`;
  $('#tsheet').hidden=false;const body=$('#tsBody');
- if(!odsKey()){body.innerHTML=tsKeyForm('버스·지하철 노선을 보려면 ODsay API 키가 한 번 필요해요.');return}
  body.innerHTML='<div class="note">노선 검색 중…</div>';
  const kk=`https://map.kakao.com/link/by/traffic/${encodeURIComponent(a.name)},${a.lat},${a.lng}/${encodeURIComponent(b.name)},${b.lat},${b.lng}`;
  const foot=`<a class="kkl" href="${kk}" target="_blank" rel="noopener">카카오맵에서 실시간 경로 보기 ↗</a>`;
@@ -1020,7 +1008,7 @@ async function openLines(key){
    <div class="tsub">${p.steps.filter(s=>s.k!=='walk').map(s=>`${esc(s.from||'')} → ${esc(s.to||'')}${s.n?` (${+s.n}정거장)`:''}`).join('<br>')}</div></button>`).join('')
    +(cur?'<button type="button" id="tsClear">선택한 교통편 지우기</button>':'')+foot;
   body._paths=r.paths;
- }catch(err){body.innerHTML=tsKeyForm(`노선을 불러오지 못했어요 (${esc(err.message)}). 키와 등록한 URI를 확인해 주세요.`)+foot}
+ }catch(err){body.innerHTML=`<div class="note">노선 정보를 불러오지 못했어요${location.protocol==='file:'?' (파일로 연 상태에서는 동작하지 않아요. 사이트 주소로 열어 주세요)':''}. 잠시 후 다시 시도하거나 아래 카카오맵 링크를 이용해 주세요.<br><small>${esc(err.message)}</small></div>`+foot}
 }
 $('#tsx').addEventListener('click',()=>{$('#tsheet').hidden=true;tsLeg=null});
 $('#tsheet').addEventListener('click',e=>{if(e.target.id==='tsheet'){$('#tsheet').hidden=true;tsLeg=null}});
@@ -1045,12 +1033,8 @@ function linesForPin(p){
 let odsHinted=false;
 function pinClicked(p){
  const k=linesForPin(p);if(!k)return;
- if(!odsKey()){if(!odsHinted){odsHinted=true;toast('구간의 "버스·지하철 노선 보기"에서 키를 넣으면 깃발을 눌러 노선을 볼 수 있어요')}return}
  openLines(k);
 }
-$('#odsform').addEventListener('submit',e=>{e.preventDefault();try{localStorage.setItem(ODK,$('#odskey').value.trim())}catch(err){}Object.keys(tcache).forEach(k=>delete tcache[k]);toast('ODsay 키를 저장했어요')});
-$('#odskey').value=odsKey();
-$('#odsorigin').textContent=location.protocol==='file:'?'(호스팅 주소 필요)':location.origin;
 
 /* ================= realtime share ================= */
 let sb=null,ch=null,pendingUI=false,sstate='';
