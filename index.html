@@ -94,6 +94,18 @@ h1 small.kk{background:#fee500;color:#191600}
 .dayh label{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:4px;flex:none}.dayh input{width:auto;padding:4px 6px}
 .pf.four{grid-template-columns:repeat(4,minmax(0,1fr))}.pf select{padding:7px 4px}
 .empty.small{padding:12px;font-size:13px}
+.tsbody{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:8px}
+.topt{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:12px;min-height:0}
+.topt.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc2)}
+.topt .tt{font-size:14px}.topt .tt b{font-size:17px}
+.tch{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6px 0 2px}
+.tc{display:inline-block;color:#fff;font-size:12px;font-weight:600;line-height:1;padding:5px 8px;border-radius:99px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tc.walk{background:none;color:var(--mut);border:1px solid var(--line);font-weight:400}
+.tarr{font-style:normal;color:var(--mut);font-size:13px}
+.tsub{font-size:12px;color:var(--mut);margin-top:2px}
+.legr{margin-top:6px}.legr .tch{margin:0 0 4px}
+.lbtn{min-height:30px;padding:2px 10px;font-size:12px;border-radius:99px;border-color:var(--acc);color:var(--acc)}
+.tsk p{margin:0 0 6px}
 #scroll>section>h2{cursor:pointer;user-select:none;justify-content:flex-start}
 #scroll>section>h2>span:last-child:not(.chev){margin-left:auto}
 @media(max-width:820px){#side{overflow-y:auto}#scroll{overflow:visible;flex:none}header{padding:10px 14px 8px}h1{font-size:19px;margin-bottom:8px}#mapwrap #palette{bottom:8px;padding:3px}#mapwrap .drag{padding:2px 8px;min-width:46px}#mapwrap .drag svg{width:18px;height:24px}}
@@ -115,7 +127,7 @@ textarea.memo.big{min-height:96px;margin-top:0}
 .bulk{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-2px 0 12px;font-size:13px;color:var(--mut)}
 .bulk span{margin-right:2px}
 #pins .pin-card+.pin-card{margin-top:8px}
-#sum{position:fixed;inset:0;z-index:2000;background:rgba(10,12,16,.6);display:grid;place-items:center;padding:12px}
+#tsheet,#sum{position:fixed;inset:0;z-index:2000;background:rgba(10,12,16,.6);display:grid;place-items:center;padding:12px}
 .sumbox{background:var(--bg);border-radius:16px;padding:14px;width:min(560px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px}
 .sumbar{display:flex;justify-content:space-between;align-items:center;font-size:17px}
 .sumimg{overflow:auto;border:1px solid var(--line);border-radius:10px;flex:1;min-height:0}
@@ -208,6 +220,17 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 </section>
 <section>
   <details>
+    <summary>버스·지하철 노선 검색 (선택 · ODsay 키 필요)</summary>
+    <ol class="note" style="padding-left:18px;margin:6px 0">
+      <li><a href="https://lab.odsay.com" target="_blank" rel="noopener">ODsay LAB</a>에 가입하고 애플리케이션을 등록해요.</li>
+      <li>플랫폼을 <b>Web</b>으로 고르고 URI에 <code id="odsorigin"></code>를 등록해요.</li>
+      <li>발급된 API 키를 붙여넣고 저장하세요.</li>
+    </ol>
+    <form class="srow" id="odsform"><input id="odskey" placeholder="ODsay API 키" autocomplete="off"><button class="pri" type="submit">저장</button></form>
+  </details>
+</section>
+<section>
+  <details>
     <summary>계산 설정</summary>
     <div class="set" id="settings"></div>
   </details>
@@ -253,6 +276,7 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
   <div id="palette"></div>
   <div id="toast"></div>
 </main>
+<div id="tsheet" hidden><div class="sumbox"><div class="sumbar"><b id="tsTitle">대중교통 노선</b><button type="button" id="tsx">닫기</button></div><div class="tsbody" id="tsBody"></div></div></div>
 <div id="sum" hidden><div class="sumbox"><div class="sumbar"><b>동선 요약</b><button type="button" id="sumx">닫기</button></div>
 <div class="sumimg"><canvas id="sumc"></canvas></div>
 <div class="btns"><button type="button" class="pri" id="sumsave">이미지 저장</button><button type="button" id="sumshare">공유하기</button><button type="button" id="sumtext">텍스트 복사</button></div></div></div>
@@ -503,7 +527,7 @@ function renderMap(){
   const d=dayOf(p),i=route(d).indexOf(p);
   M.pin(p,p.off?'–':lab(d,i),p.off?'#9aa4af':typeOf(p).color,p.id===sel,
    (lat,lng)=>{p.lat=+lat.toFixed(6);p.lng=+lng.toFixed(6);renderAll();put('pin',p.id,p)},
-   ()=>{sel=p.id;renderAll(false);const el=document.querySelector(`[data-card="${p.id}"]`);if(el)el.scrollIntoView({block:'center',behavior:'smooth'})});
+   ()=>{sel=p.id;renderAll(false);const el=document.querySelector(`[data-card="${p.id}"]`);if(el)el.scrollIntoView({block:'center',behavior:'smooth'});pinClicked(p)});
  });
  pairs().forEach(([a,b])=>{
   if(!vis(a))return;
@@ -568,6 +592,7 @@ function renderList(){
     const kk=`https://map.kakao.com/link/by/${M2.kk}/${kname(p.name)},${p.lat},${p.lng}/${kname(b.name)},${b.lat},${b.lng}`;
     const gg=`https://www.google.com/maps/dir/?api=1&origin=${p.lat},${p.lng}&destination=${b.lat},${b.lng}&travelmode=${M2.gg}`;
     html+=`<div class="leg"><div class="seg">${Object.entries(MODES).map(([m,v])=>`<button type="button" data-leg="${l.key}" data-m="${m}" class="${l.mode===m?'on':''}">${v.n}</button>`).join('')}</div>
+     ${l.mode==='transit'?`<div class="legr">${l.ov.steps?`<div class="tch">${chipsHTML(l.ov.steps)}</div>`:''}<button type="button" class="lbtn" data-lines="${l.key}">${l.ov.desc?'다른 노선 보기':'버스·지하철 노선 보기'}</button></div>`:''}
      <div class="legi"><b>${hm(l.min)}</b> · ${won(l.cost)} · ${l.km.toFixed(1)}km${l.fix?' · <span style="color:var(--acc)">직접 입력값</span>':l.pending?' (경로 계산 중…)':' (추정)'}
      <div class="legx"><span style="color:var(--mut)">비교: ${Object.entries(MODES).map(([m,v])=>`${v.s} ${hm(l.o[m].min)}${l.o[m].cost?' / '+won(l.o[m].cost):''}`).join(' · ')}</span><br>
      <a href="${kk}" target="_blank" rel="noopener">카카오맵 경로</a><a href="${gg}" target="_blank" rel="noopener">구글맵 경로</a></div></div>
@@ -697,6 +722,7 @@ $('#pins').addEventListener('change',e=>{
 });
 $('#pins').addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.lines){openLines(b.dataset.lines);return}
  if(b.dataset.leg){S.modes[b.dataset.leg]=b.dataset.m;renderAll(false);put('mode',b.dataset.leg,{m:b.dataset.m});return}
  const id=b.dataset.id,i=S.pins.findIndex(p=>p.id===id);if(i<0)return;
  if(b.dataset.a==='del'){S.pins.splice(i,1);renderAll();del('pin',id);toast('깃발을 지웠어요')}
@@ -850,8 +876,9 @@ async function drawSummary(){
   C.stops.forEach(({p,d,i})=>{
    const q=pr(p.lat,p.lng),c=typeOf(p).color,L2=lab(d,i);
    x.font=`600 21px ${F}`;const nm=fit(x,p.name,220),nw=x.measureText(nm).width+20;
-   x.fillStyle='rgba(255,255,255,.95)';x.beginPath();x.roundRect(q[0]+26,q[1]-18,nw,36,10);x.fill();
-   T(nm,q[0]+36,q[1]+8,21,600,'#16191d');
+   const lx=q[0]+26+nw>bx+bw-8?q[0]-26-nw:q[0]+26;
+   x.fillStyle='rgba(255,255,255,.95)';x.beginPath();x.roundRect(lx,q[1]-18,nw,36,10);x.fill();
+   T(nm,lx+10,q[1]+8,21,600,'#16191d');
    x.fillStyle=c;x.beginPath();x.arc(q[0],q[1],L2.length>2?27:22,0,7);x.fill();x.lineWidth=4;x.strokeStyle='#ffffff';x.stroke();
    T(L2,q[0],q[1]+7,L2.length>2?18:22,800,'#ffffff','center');
   });
@@ -877,7 +904,7 @@ async function drawSummary(){
     s.ml.forEach((l,k)=>T(l,P+182,y+12+k*30,21,400,'#5a4a00'));y+=mh+8}
    if(i<D.legs.length){const l=D.legs[i],st=LSTYLE[l.mode];
     x.strokeStyle=st.c;x.lineWidth=5;x.setLineDash(st.d);x.beginPath();x.moveTo(P+130,y-30);x.lineTo(P+130,y+40);x.stroke();x.setLineDash([]);
-    T(`${MODES[l.mode].n} ${hm(l.min)} · ${l.km.toFixed(1)}km${l.cost?' · '+won(l.cost):''}${l.fix?'':' (추정)'}`,P+170,y+14,21,600,st.c);
+    x.font=`600 21px ${F}`;T(fit(x,`${MODES[l.mode].n} ${hm(l.min)}${l.mode==='transit'&&l.ov.desc?' · '+l.ov.desc:''} · ${l.cost?won(l.cost):l.km.toFixed(1)+'km'}${l.fix?'':' (추정)'}`,W-P*2-170),P+170,y+14,21,600,st.c);
     y+=58}
   });
  });
@@ -898,7 +925,7 @@ function summaryText(){
  let t=`[여행 동선] ${DD.length>1?DD.length+'일 · ':''}${C.R.length}곳\n총 소요 ${hm(C.total)} · 총 비용 ${won(C.money)} (1인당 ${won(C.money/C.ppl)})\n`;
  DD.forEach(D=>{t+=`\n■ ${D.d}일차 ${clock(D.start)}→${clock(D.end)}\n`;
   D.stops.forEach((s,i)=>{t+=`${lab(D.d,i)}. ${clock(s.arr)} ${s.p.name} (${hm(+s.p.stay||0)}${+s.p.cost?', '+won(s.p.cost):''})\n`;if(s.p.memo&&s.p.memo.trim())t+=`   메모: ${s.p.memo.trim().replace(/\n/g,' / ')}\n`;
-   if(i<D.legs.length){const l=D.legs[i];t+=`   ↓ ${MODES[l.mode].n} ${hm(l.min)}${l.cost?', '+won(l.cost):''}\n`}})});
+   if(i<D.legs.length){const l=D.legs[i];t+=`   ↓ ${MODES[l.mode].n} ${hm(l.min)}${l.mode==='transit'&&l.ov.desc?' ('+l.ov.desc+')':''}${l.cost?', '+won(l.cost):''}\n`}})});
  if(S.memo&&S.memo.trim())t+=`\n[여행 메모]\n${S.memo.trim()}\n`;
  t+='\n[비용]\n'+costRows(C).map(r=>`- ${r.k}: ${won(r.v)}`).join('\n');
  if(plan)t+=`\n\n함께 보기: ${location.origin}${location.pathname}#plan-${plan}`;
@@ -923,6 +950,107 @@ $('#bulk').addEventListener('click',e=>{
  else{keys.forEach(k=>S.modes[k]=m);putMany('mode',keys.map(k=>({id:k,m})))}
  renderAll(false);const sc=curDay?`${curDay}일차 `:'모든 ';toast(m==='auto'?`${sc}구간을 자동(가까우면 도보)으로 바꿨어요`:`${sc}구간을 ${MODES[m].n}(으)로 바꿨어요`);
 });
+
+/* ================= transit lines (ODsay) ================= */
+const ODS_DEFAULT='';
+const ODK=KEY+'-odsay';
+const odsKey=()=>{try{return localStorage.getItem(ODK)||ODS_DEFAULT}catch(e){return ODS_DEFAULT}};
+const SUBC={1:'#0052A4',2:'#00A84D',3:'#EF7C1C',4:'#00A5DE',5:'#996CAC',6:'#CD7C2F',7:'#747F00',8:'#E6186C',9:'#BDB092',100:'#F5A200',101:'#0090D2',104:'#77C4A3',107:'#81A914',108:'#B7C452',109:'#D4003B',113:'#0065B3',116:'#FDA600'};
+const busColor=t=>({11:'#3D5BAB',12:'#5BB025',13:'#E3A700',14:'#E60012',15:'#E60012',10:'#8B5A2B',4:'#E60012',2:'#5BB025',1:'#3D5BAB'}[t]||'#3D5BAB');
+const shortSub=n=>String(n||'지하철').replace(/^수도권\s*/,'').replace(/^(서울|부산|대구|광주|대전)\s+/,'');
+function chipsHTML(steps,withWalk){
+ return (steps||[]).filter(s=>withWalk||s.k!=='walk').map(s=>{
+  if(s.k==='walk')return `<span class="tc walk">도보 ${Math.round(s.min||0)}분</span>`;
+  if(s.k==='bus')return `<span class="tc" style="background:${busColor(s.type)}">버스 ${esc((s.names||[]).slice(0,4).join(' · '))}</span>`;
+  if(s.k==='subway')return `<span class="tc" style="background:${SUBC[s.code]||'#6b7480'}">${esc(shortSub(s.name))}</span>`;
+  return `<span class="tc" style="background:#6b7480">${esc(s.name)}</span>`;
+ }).join('<i class="tarr">›</i>');
+}
+const descOf=steps=>steps.filter(s=>s.k!=='walk').map(s=>s.k==='bus'?`버스 ${(s.names||[]).slice(0,3).join('/')}`:s.k==='subway'?shortSub(s.name):`${s.name}`).join(' → ');
+function normPath(P){
+ const info=P.info||{};
+ const steps=(P.subPath||[]).map(s=>{
+  const t=+s.trafficType,lane=s.lane||[];
+  if(t===3)return {k:'walk',min:+s.sectionTime||0};
+  if(t===1)return {k:'subway',name:(lane.find(l=>l.name)||{}).name||'지하철',code:lane[0]&&lane[0].subwayCode,from:s.startName,to:s.endName,n:s.stationCount,min:+s.sectionTime||0};
+  if(t===2)return {k:'bus',names:[...new Set(lane.map(l=>l.busNo).filter(Boolean))].slice(0,8),type:lane[0]&&lane[0].type,from:s.startName,to:s.endName,n:s.stationCount,min:+s.sectionTime||0};
+  return {k:'inter',name:{4:'열차',5:'고속버스',6:'시외버스',7:'항공'}[t]||'교통',from:s.startName,to:s.endName,min:+s.sectionTime||0};
+ }).filter(s=>!(s.k==='walk'&&!s.min));
+ const ride=steps.filter(s=>s.k!=='walk').length;
+ return {min:+info.totalTime||steps.reduce((a,s)=>a+s.min,0),pay:+info.payment||0,tr:Math.max(0,ride-1),walk:steps.filter(s=>s.k==='walk').reduce((a,s)=>a+s.min,0),steps};
+}
+const tcache={};
+async function fetchLines(a,b){
+ const k=rk(a,b);if(tcache[k])return tcache[k];
+ const u=`https://api.odsay.com/v1/api/searchPubTransPathT?lang=0&OPT=0&SX=${a.lng}&SY=${a.lat}&EX=${b.lng}&EY=${b.lat}&apiKey=${encodeURIComponent(odsKey())}`;
+ const j=await (await fetch(u)).json();
+ const er=j.error?(Array.isArray(j.error)?j.error[0]:j.error):null;
+ if(er){const code=String(er.code||''),msg=String(er.message||er.msg||'');
+  if(code==='-98'||/700m/.test(msg))return {near:true};
+  if(code==='-99'||/검색결과가 없/.test(msg))return {paths:[]};
+  throw new Error(msg||'검색 실패');}
+ const paths=((j.result||{}).path||[]).slice(0,6).map(normPath).filter(p=>p.steps.length);
+ return tcache[k]={paths};
+}
+let tsLeg=null;
+function pairByKey(key){const [x,y]=String(key).split('>');const a=S.pins.find(p=>p.id===x),b=S.pins.find(p=>p.id===y);return a&&b?[a,b]:null}
+function tsKeyForm(msg){
+ return `<div class="tsk"><p>${msg}</p><ol class="note" style="padding-left:18px;margin:6px 0">
+  <li><a href="https://lab.odsay.com" target="_blank" rel="noopener">ODsay LAB</a>에 가입하고 애플리케이션을 등록해요.</li>
+  <li>플랫폼을 <b>Web</b>으로 고르고 URI에 <code>${esc(location.origin)}</code>를 등록해요.</li>
+  <li>발급된 API 키를 아래에 붙여넣어요.</li></ol>
+  <form class="srow" id="tsKeyForm"><input id="tsKey" placeholder="ODsay API 키" autocomplete="off" value="${esc(odsKey())}"><button class="pri" type="submit">저장</button></form></div>`;
+}
+async function openLines(key){
+ const pr=pairByKey(key);if(!pr)return;const [a,b]=pr;tsLeg=key;
+ $('#tsTitle').textContent=`${a.name} → ${b.name}`;
+ $('#tsheet').hidden=false;const body=$('#tsBody');
+ if(!odsKey()){body.innerHTML=tsKeyForm('버스·지하철 노선을 보려면 ODsay API 키가 한 번 필요해요.');return}
+ body.innerHTML='<div class="note">노선 검색 중…</div>';
+ const kk=`https://map.kakao.com/link/by/traffic/${encodeURIComponent(a.name)},${a.lat},${a.lng}/${encodeURIComponent(b.name)},${b.lat},${b.lng}`;
+ const foot=`<a class="kkl" href="${kk}" target="_blank" rel="noopener">카카오맵에서 실시간 경로 보기 ↗</a>`;
+ try{
+  const r=await fetchLines(a,b);if(tsLeg!==key)return;
+  if(r.near){body.innerHTML=`<div class="note">두 장소가 700m 이내라 대중교통 경로가 없어요. 도보를 추천해요.</div><button type="button" class="pri" id="tsWalk">이 구간을 도보로 바꾸기</button>`+foot;return}
+  if(!r.paths.length){body.innerHTML='<div class="note">대중교통 경로를 찾지 못했어요.</div>'+foot;return}
+  const cur=(S.ovr[key+':transit']||{}).desc,ppl=Math.max(1,S.set.people);
+  body.innerHTML=`<p class="note" style="margin:0 0 6px">원하는 교통편을 누르면 이 구간의 시간·요금·노선이 입력돼요.</p>`+r.paths.map((p,i)=>`<button type="button" class="topt${descOf(p.steps)===cur?' on':''}" data-ti="${i}">
+   <div class="tt"><b>${hm(p.min)}</b> · ${won(p.pay*ppl)}${ppl>1?` (${ppl}명)`:''} · 환승 ${p.tr}회 · 도보 ${hm(p.walk)}</div>
+   <div class="tch">${chipsHTML(p.steps,true)}</div>
+   <div class="tsub">${p.steps.filter(s=>s.k!=='walk').map(s=>`${esc(s.from||'')} → ${esc(s.to||'')}${s.n?` (${+s.n}정거장)`:''}`).join('<br>')}</div></button>`).join('')
+   +(cur?'<button type="button" id="tsClear">선택한 교통편 지우기</button>':'')+foot;
+  body._paths=r.paths;
+ }catch(err){body.innerHTML=tsKeyForm(`노선을 불러오지 못했어요 (${esc(err.message)}). 키와 등록한 URI를 확인해 주세요.`)+foot}
+}
+$('#tsx').addEventListener('click',()=>{$('#tsheet').hidden=true;tsLeg=null});
+$('#tsheet').addEventListener('click',e=>{if(e.target.id==='tsheet'){$('#tsheet').hidden=true;tsLeg=null}});
+$('#tsBody').addEventListener('submit',e=>{if(e.target.id!=='tsKeyForm')return;e.preventDefault();const v=$('#tsKey').value.trim();try{localStorage.setItem(ODK,v)}catch(err){}Object.keys(tcache).forEach(k=>delete tcache[k]);if(tsLeg)openLines(tsLeg)});
+$('#tsBody').addEventListener('click',e=>{
+ const key=tsLeg;if(!key)return;
+ if(e.target.id==='tsWalk'){S.modes[key]='walk';put('mode',key,{m:'walk'});renderAll(false);$('#tsheet').hidden=true;toast('도보로 바꿨어요');return}
+ if(e.target.id==='tsClear'){const o=S.ovr[key+':transit'];if(o){delete o.desc;delete o.steps;delete o.min;delete o.cost;if(Object.keys(o).length)put('ovr',key+':transit',o);else{delete S.ovr[key+':transit'];del('ovr',key+':transit')}}renderAll(false);$('#tsheet').hidden=true;toast('선택을 지웠어요. 다시 추정치로 계산해요');return}
+ const btn=e.target.closest('.topt');if(!btn)return;
+ const p=($('#tsBody')._paths||[])[+btn.dataset.ti];if(!p)return;
+ const o={min:Math.round(p.min),cost:p.pay*Math.max(1,S.set.people),desc:descOf(p.steps),steps:p.steps.map(s=>({...s,from:s.from&&String(s.from).slice(0,40),to:s.to&&String(s.to).slice(0,40)}))};
+ S.modes[key]='transit';S.ovr[key+':transit']=o;
+ put('mode',key,{m:'transit'});put('ovr',key+':transit',o);
+ renderAll(false);$('#tsheet').hidden=true;toast(`교통편을 입력했어요: ${o.desc}`);
+});
+function linesForPin(p){
+ const d=dayOf(p),R=route(d),i=R.indexOf(p);if(i<0)return null;
+ if(i<R.length-1&&leg(p,R[i+1]).mode==='transit')return mk(p,R[i+1]);
+ if(i>0&&leg(R[i-1],p).mode==='transit')return mk(R[i-1],p);
+ return null;
+}
+let odsHinted=false;
+function pinClicked(p){
+ const k=linesForPin(p);if(!k)return;
+ if(!odsKey()){if(!odsHinted){odsHinted=true;toast('구간의 "버스·지하철 노선 보기"에서 키를 넣으면 깃발을 눌러 노선을 볼 수 있어요')}return}
+ openLines(k);
+}
+$('#odsform').addEventListener('submit',e=>{e.preventDefault();try{localStorage.setItem(ODK,$('#odskey').value.trim())}catch(err){}Object.keys(tcache).forEach(k=>delete tcache[k]);toast('ODsay 키를 저장했어요')});
+$('#odskey').value=odsKey();
+$('#odsorigin').textContent=location.protocol==='file:'?'(호스팅 주소 필요)':location.origin;
 
 /* ================= realtime share ================= */
 let sb=null,ch=null,pendingUI=false,sstate='';
