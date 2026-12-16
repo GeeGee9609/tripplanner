@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>여행 동선 플래너</title>
+<meta name="author" content="GeeGee9609">
+<meta name="copyright" content="© 2026 GeeGee9609. All rights reserved.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;800&display=swap">
 <style>
@@ -94,6 +96,7 @@ h1 small.kk{background:#fee500;color:#191600}
 .dayh label{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:4px;flex:none}.dayh input{width:auto;padding:4px 6px}
 .pf.four{grid-template-columns:repeat(4,minmax(0,1fr))}.pf select{padding:7px 4px}
 .empty.small{padding:12px;font-size:13px}
+.copy{padding:16px;font-size:12px;line-height:1.6;color:var(--mut);text-align:center}.copy b{color:var(--ink);font-weight:600}.copy a{color:var(--acc)}
 .tsbody{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:8px}
 .topt{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:12px;min-height:0}
 .topt.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc2)}
@@ -229,6 +232,11 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
     <button type="button" id="reset">전체 초기화</button>
   </div>
 </section>
+<footer class="copy">
+  <b>© 2026 GeeGee9609. All rights reserved.</b><br>
+  기획·제작 GeeGee9609 · 코드 작성에 AI(Claude) 활용 · <a href="credits.html">제작 기여 내역</a><br>
+  지도 데이터 © OpenStreetMap 기여자 · 카카오맵 · 대중교통 정보 ODsay
+</footer>
 </div>
 </aside>
 
@@ -824,7 +832,7 @@ async function drawSummary(){
  const x0=cv.getContext('2d');x0.font=`400 21px ${F}`;
  const mW=W-P-170-P;C.stops.forEach(s=>s.ml=s.p.memo?wrap(x0,s.p.memo,mW-30,3):[]);
  x0.font=`400 23px ${F}`;const tml=S.memo&&S.memo.trim()?wrap(x0,S.memo.trim(),W-P*2-48,14):[];
- const H=150+190+(mapH?mapH+40:0)+80+DD.length*76+C.stops.length*104+C.stops.reduce((a,s)=>a+(s.ml.length?s.ml.length*30+20:0),0)+C.legs.length*58+90+rows.length*48+170+(tml.length?tml.length*34+130:0)+60;
+ const H=150+190+(mapH?mapH+40:0)+80+DD.length*76+C.stops.length*104+C.stops.reduce((a,s)=>a+(s.ml.length?s.ml.length*30+20:0),0)+C.legs.length*58+90+rows.length*48+170+(tml.length?tml.length*34+130:0)+90;
  cv.width=W;cv.height=H;
  const x=cv.getContext('2d');
  x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
@@ -908,6 +916,7 @@ async function drawSummary(){
  if(tml.length){T('여행 메모',P,y+10,30,800,'#16191d');y+=40;const mh=tml.length*34+28;x.fillStyle='#fff7d6';x.beginPath();x.roundRect(P,y,W-P*2,mh,14);x.fill();
   tml.forEach((l,k)=>T(l,P+24,y+40+k*34,23,400,'#3d3200'));y+=mh+60}
  T('이동시간·요금은 직접 입력하지 않은 구간은 추정치입니다',W/2,y,18,400,'#8a94a0','center');
+ T('여행 동선 플래너 · © 2026 GeeGee9609',W/2,y+30,18,600,'#8a94a0','center');
 }
 function summaryText(){
  const C=compute(),DD=C.days.filter(D=>D.R.length);

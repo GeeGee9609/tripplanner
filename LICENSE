@@ -1,0 +1,22 @@
+Copyright (c) 2026 GeeGee9609. All rights reserved.
+
+여행 동선 플래너 (Trip Planner)
+https://geegee9609.github.io/tripplanner/
+
+이 저장소의 기획, 기능 구성과 배열, 화면 구성은 GeeGee9609가 정했습니다.
+코드 작성에는 AI 도구(Claude, Anthropic)를 활용했습니다.
+제작 기여 내역: credits.html
+
+저작권자의 사전 허락 없이 이 저장소의 내용을 복제, 배포, 수정하거나
+상업적으로 이용할 수 없습니다. GitHub 서비스 약관이 허용하는 범위의
+열람과 포크는 예외입니다.
+
+------------------------------------------------------------
+제3자 구성요소 (각 라이선스와 이용약관을 따름)
+- Leaflet: BSD-2-Clause License
+- @supabase/supabase-js: MIT License
+- OpenStreetMap 데이터: © OpenStreetMap contributors, ODbL
+- CARTO basemap tiles, OSRM routing service
+- Kakao Maps JavaScript SDK: 카카오 이용약관
+- ODsay 대중교통 API: ODsay 이용약관
+- Noto Sans KR: SIL Open Font License 1.1
