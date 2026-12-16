@@ -1133,6 +1133,15 @@ if(kkey){
   toast(err.message==='file'?'파일로 열면 카카오 지도를 쓸 수 없어요. 호스팅 주소로 열어 주세요':'카카오 지도 연결 실패: 키·도메인 등록을 확인하세요');
  });
 }else start(LeafletM($('#map'),S.view),'OpenStreetMap');
+
+/* ================= visit counter ================= */
+(()=>{
+ if(location.protocol==='file:')return;
+ try{if(sessionStorage.getItem('tp-visit'))return;sessionStorage.setItem('tp-visit','1')}catch(e){}
+ let vid='';try{vid=localStorage.getItem(KEY+'-vid')||'';if(!vid){vid=rid(16);localStorage.setItem(KEY+'-vid',vid)}}catch(e){vid=rid(16)}
+ fetch(SB_URL+'/rest/v1/trip_visits',{method:'POST',keepalive:true,headers:{apikey:SB_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},
+  body:JSON.stringify({vid,shared:!!plan,mobile:matchMedia('(max-width:820px)').matches})}).catch(()=>{});
+})();
 }
 </script>
 </body>
